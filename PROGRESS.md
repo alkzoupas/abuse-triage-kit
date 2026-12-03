@@ -126,6 +126,12 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
   no tracked file has an absolute home path; (5) `make check` exit 0.
   Not done: history not rewritten (it carries the pre-registration order and the cited commit
   hashes); reviewer replies (about 20 MB of rationales) stay untracked; visibility is the owner's.
+- [ ] 26 Paired bootstrap for detector differences (code only, not yet applied to results).
+  Outcome: compare AP or ROC-AUC on the same accounts using shared stratified cluster draws.
+  Acceptance: `tests/test_paired_bootstrap.py` checks identical scores, a perfect versus reversed
+  ranking, determinism, and narrower intervals for correlated scores. AP uses plain draws;
+  ROC uses the existing continuity correction. Intervals are conditional on fixed scores.
+  Status: implementation for coordinator review; no eval-seed analysis authorized.
 - Headline (seed 9001, commit af90a8e): null 0/108; winner calls 8/12 (pre-reg CIs), 7/12 (widened);
   H4 MISS, H5 MISS; gb+sim2 vs gb on template: +0.016 at s=0.5, -0.002 at s=0.25 (expectation MISS).
 

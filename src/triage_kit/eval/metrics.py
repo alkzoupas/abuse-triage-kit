@@ -222,6 +222,42 @@ def bootstrap_metrics(
     return {"ap": ap, "roc": roc, "weights": w, "y_aug": ya, "s_aug": sa}
 
 
+def paired_bootstrap(
+    y: ArrayLike,
+    first: ArrayLike,
+    second: ArrayLike,
+    units: Sequence[str] | npt.NDArray[Any],
+    n_boot: int,
+    seed: int,
+    metric: str,
+    alpha: float = 0.05,
+) -> tuple[float, tuple[float, float]]:
+    """First minus second and its percentile CI, using the same units per replicate.
+
+    AP uses the plain bootstrap; ROC uses the existing continuity correction.
+    Scores and labels must be aligned account by account. Intervals condition on
+    these fixed scores and do not include training or scoring uncertainty.
+    """
+    if metric not in ("ap", "roc"):
+        raise ValueError("metric must be 'ap' or 'roc'")
+    ya, a, _ = _prep(y, first, None)
+    _, b, _ = _prep(y, second, None)
+    if len(units) != len(ya) or ya.ndim != 1:
+        raise ValueError("labels, scores and units must be aligned one-dimensional arrays")
+    if n_boot <= 0 or not 0 < alpha < 1:
+        raise ValueError("n_boot must be positive and alpha must be between 0 and 1")
+    if ya.sum() == 0 or ya.sum() == len(ya):
+        return float("nan"), (float("nan"), float("nan"))
+    scorer = average_precision if metric == "ap" else roc_auc
+    estimate = scorer(ya, a) - scorer(ya, b)
+    boot = bootstrap_metrics(ya, a, units, n_boot, seed, continuity=metric == "roc")
+    if metric == "roc":
+        hi, lo = b.max() + 1.0, b.min() - 1.0
+        b = np.r_[b, hi, lo, hi, lo]
+    other = np.array([scorer(boot["y_aug"], b, w) for w in boot["weights"]])
+    return estimate, percentile_interval(boot[metric] - other, alpha)
+
+
 def cost_per_1000(
     tokens_in: float, tokens_out: float, n_accounts: int, in_per_mtok: float, out_per_mtok: float
 ) -> float:
