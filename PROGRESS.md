@@ -4,6 +4,19 @@ The working log of this project: stories, decisions, open questions and check re
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Stories
+- [x] 28 Reject empty rule conjunctions (2026-12-02), alkzoupas/story28-empty-conjunctions branch.
+  Outcome: empty all-list cannot accidentally match every account.
+  Acceptance: RuleError names rule and missing condition; two-condition truth cases;
+  existing single and bundled rules unchanged; full make check passes.
+  Status: accepted by coordinator; included in this commit. Dispatch ctx_a29238f4038c.
+  Decision: reject empty parsed conditions at load time; valid evaluation and scoring unchanged.
+  Evidence ledger (2026-12-02; exact command with local venv path in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | Empty all rejected with rule ID and condition error | New empty-rule test, full make check | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Both conditions required | Four known-answer conjunction cases, full make check | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Existing single and bundled rules unchanged | Existing test_rules.py unchanged; single-score cases; full suite | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 145 passed in 202.34s (0:03:22) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0

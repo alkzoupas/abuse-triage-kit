@@ -1,0 +1,4 @@
+{
+  "story": "28: reject empty rule conjunctions",
+  "paths": ["tests/test_rules.py", "tests/test_rules_empty_conjunction.py"]
+}

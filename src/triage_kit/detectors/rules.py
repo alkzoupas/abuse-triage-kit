@@ -76,6 +76,8 @@ def load_rules(path: Path | None = None) -> list[Rule]:
                 raise RuleError(f"rule {rid}: missing {key!r}")
         cond = r["if"]
         conds = [_cond(c, rid) for c in cond["all"]] if "all" in cond else [_cond(cond, rid)]
+        if not conds:
+            raise RuleError(f"rule {rid}: 'all' needs at least one condition")
         w = float(r["weight"])
         if not 0 < w <= 1:
             raise RuleError(f"rule {rid}: weight must be in (0, 1]")
