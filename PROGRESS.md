@@ -4,6 +4,21 @@ The working log of this project: stories, decisions, open questions and check re
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Stories
+- [x] 27 Malformed BYO input errors (2026-12-02), alkzoupas/story27-byo-input-errors branch.
+  Outcome: malformed CSV/JSONL records produce CLI input errors before training or output.
+  Acceptance: surplus CSV value on line 2; JSONL array/null on line 3 after a blank line;
+  error names file, physical line and reason; training sentinel untouched; output absent;
+  valid examples preserved; full make check passes.
+  Status: coordinator accepted after diff review and full check; included in this commit.
+  Dispatch ctx_d8f8427647da. Existing tests/test_byo.py unchanged.
+  Decision: validate shape centrally in _rows through BYOError; preserve unrelated exceptions.
+  Evidence ledger (coordinator run; exact shared-venv command in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | CSV surplus, JSONL array/null, physical line and error text | New parameterized malformed-record CLI test, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | No training or output on input errors | Training sentinel and absent-output assertions, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | Valid CSV/JSONL and existing BYO examples | New valid-record cases and unchanged test_byo.py, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 143 passed in 205.15s (0:03:25) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0

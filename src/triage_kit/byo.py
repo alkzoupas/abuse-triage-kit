@@ -74,6 +74,8 @@ def _rows(path: Path, schema: dict[str, Any]) -> Iterator[tuple[str, dict[str, A
                 raise BYOError(f"{path.name}: unknown column(s) {', '.join(unknown)}")
             for i, row in enumerate(reader, 2):  # line 1 is the header
                 where = f"{path.name} line {i}: "
+                if None in row:
+                    raise BYOError(f"{where}unexpected extra column")
                 out = {}
                 for k, v in row.items():
                     p = props[k]
@@ -89,9 +91,12 @@ def _rows(path: Path, schema: dict[str, Any]) -> Iterator[tuple[str, dict[str, A
                 continue
             where = f"{path.name} line {i}: "
             try:
-                yield where, json.loads(line)
+                row = json.loads(line)
             except json.JSONDecodeError as e:
                 raise BYOError(f"{where}not valid JSON ({e.msg})") from None
+            if not isinstance(row, dict):
+                raise BYOError(f"{where}expected object")
+            yield where, row
     else:
         raise BYOError(f"{path.name}: unsupported file type {path.suffix!r} (use .csv or .jsonl)")
 
