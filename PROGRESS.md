@@ -4,6 +4,21 @@ The working log of this project: stories, decisions, open questions and check re
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ## Stories
+- [x] 29 Require historical preregistration anchors (2026-12-02), alkzoupas/story29-prereg-anchors branch.
+  Outcome: missing expected anchor paths or first-commit lookups fail CI clearly.
+  Acceptance: path-specific failures; existing complete-history, distinct-commit and ancestry
+  checks preserved; synthetic failure cases do not change real Git history; full make check passes.
+  Status: coordinator accepted after full diff review and verification; included in this commit.
+  Dispatch ctx_1d7b1c36715a. Both historical skips became strict assertions.
+  Decision: isolate failure cases with temporary paths and mocked lookups, preserving real history.
+  Evidence ledger (2026-12-02; exact local-venv command in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | Missing paths fail naming either anchor | New parameterized missing-path cases, full make check | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | Empty history fails naming either anchor | New parameterized empty-history cases, full make check | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | Existing complete-history, preregistration, distinct-commit and ancestry assertions preserved | Coordinator diff review and original tests in full suite | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | No real paths or history altered by regressions | Coordinator fixture review | n/a | Only temporary paths and patched lookups | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 142 passed in 201.66s (0:03:21) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0

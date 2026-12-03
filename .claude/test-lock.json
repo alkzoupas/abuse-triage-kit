@@ -1,0 +1,4 @@
+{
+  "story": "29: Require historical preregistration anchors",
+  "paths": ["tests/test_prereg_guards.py"]
+}

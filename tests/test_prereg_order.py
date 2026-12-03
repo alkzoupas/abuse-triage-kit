@@ -28,11 +28,9 @@ def test_preregistration_precedes_detectors_and_eval_entry_point() -> None:
     prereg = _first_commit_adding("PREREGISTRATION.md")
     assert prereg, "PREREGISTRATION.md was never committed"
     for anchor in ANCHORS:
-        if not (ROOT / anchor).exists():
-            continue  # not written yet; checked again once it exists
+        assert (ROOT / anchor).exists(), f"required history anchor missing: {anchor}"
         first = _first_commit_adding(anchor)
-        if not first:
-            continue  # exists in the working tree but is not committed yet
+        assert first, f"{anchor} was never committed"
         assert first != prereg, f"{anchor} added in the same commit as PREREGISTRATION.md"
         r = subprocess.run(["git", "merge-base", "--is-ancestor", prereg, first], cwd=ROOT)
         assert r.returncode == 0, f"{anchor} was added before PREREGISTRATION.md"
