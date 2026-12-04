@@ -141,6 +141,19 @@ The dated amendment must be reviewed and committed before computing new paired i
   | No training or output on input errors | Training sentinel and absent-output assertions, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
   | Valid CSV/JSONL and existing BYO examples | New valid-record cases and unchanged test_byo.py, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
   | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 143 passed in 205.15s (0:03:25) | PASS |
+- [x] 28 Reject empty rule conjunctions (2026-12-02), alkzoupas/story28-empty-conjunctions branch.
+  Outcome: empty all-list cannot accidentally match every account.
+  Acceptance: RuleError names rule and missing condition; two-condition truth cases;
+  existing single and bundled rules unchanged; full make check passes.
+  Status: accepted by coordinator; included in this commit. Dispatch ctx_a29238f4038c.
+  Decision: reject empty parsed conditions at load time; valid evaluation and scoring unchanged.
+  Evidence ledger (2026-12-02; exact command with local venv path in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | Empty all rejected with rule ID and condition error | New empty-rule test, full make check | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Both conditions required | Four known-answer conjunction cases, full make check | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Existing single and bundled rules unchanged | Existing test_rules.py unchanged; single-score cases; full suite | 0 | 145 passed in 202.34s (0:03:22) | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 145 passed in 202.34s (0:03:22) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0
@@ -412,3 +425,42 @@ Open (updated 2026-11-13):
   no leaks found. `make demo` not rerun since `173b457` (the report was rebuilt at `db772cb`
   from existing results with `build_report`). `make confirm` and `make confirm-large` not rerun
   (last: 13m08s and 38m50s, before story 20).
+
+## Story 33 integration phase 2 acceptance, 2026-12-04
+
+The accepted empty-rule source and regression test are integrated without rewriting their bytes.
+The owner manually resolved the protection manifest to cover all tests.
+The coordinator preserved the complete starting progress history and inserted the exact accepted Story 28 entry.
+Original merge, sandbox and test-lock failures remain in ignored phase 2 evidence.
+
+Worker task task_d948224c49cc completed with "157 passed in 252.50s (0:04:12)", exit 0.
+Coordinator full command from this integration workspace:
+
+```sh
+OMP_NUM_THREADS=1 PYTHONPATH=src make check PY=/Users/alkzoupas/code/abuse-triage-kit/.venv/bin/python
+```
+
+Exit 0. Exact summaries:
+
+```text
+All checks passed!
+64 files already formatted
+Success: no issues found in 37 source files
+157 passed in 196.06s (0:03:16)
+```
+
+| Criterion | Coordinator evidence | Exit | Result |
+| --- | --- | --- | --- |
+| Accepted empty-rule source and test match 108ce4c | Exact incoming/worktree/index comparison | 0 | PASS |
+| All inherited tests, source and documents preserved | Independent comparison against initial-state hashes | 0 | 93 other inherited files unchanged |
+| Owner protection and both progress histories retained | Exact lock bytes and reversible Story 28 insertion | 0 | PASS |
+| Original results, refs, parents and evidence preserved | Independent audit before and after full check | 0 | Nine original results and 18 evidence files unchanged |
+| Lint, formatting, typing and full suite | Named coordinator make check | 0 | 157 passed in 196.06s (0:03:16) |
+
+Independent summary: COORDINATOR_ABUSE_PHASE2_AUDIT_PASS.
+The first coordinator reference comparison used reversed display columns and failed.
+Correcting only the audit format produced a complete passing audit before and after the full check.
+No product file was changed to resolve that audit error.
+The coordinator appended this acceptance section after functional verification.
+No detector fit, evaluation analysis, API call, historical result edit, push or base move occurred.
+Next: commit this green feature merge before integrating accepted Story 29.
