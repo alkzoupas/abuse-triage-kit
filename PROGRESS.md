@@ -3,6 +3,48 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Story 32 accepted exploratory paired result
+
+Outcome: apply the exact released fixed-score procedure to the single frozen comparison.
+Status: accepted result on this feature branch, pending this commit. The AP difference
+interval contains zero. The ROC-AUC difference interval is above zero. Historical overlap
+winners, hypotheses and confirmation verdicts remain unchanged.
+
+AP difference: 0.016216353560939756, interval
+[-0.0018348369615058286, 0.04441392246706547]. ROC-AUC difference:
+0.023046660252886264, interval [0.00028288875351831233, 0.054193102974373124].
+These are exploratory, unadjusted intervals conditional on the saved rounded scores.
+Scope remains gb+sim2 minus gb, seed 9001, standard s=0.5 n=5000, in_family,
+template_operator against benign. There are 34 positive accounts in 10 groups and
+1712 benign accounts. All eleven other named comparisons remain blocked.
+
+| Criterion | Coordinator evidence | Exit | Result |
+| --- | --- | --- | --- |
+| Fixed checkpoint, inputs, pairing and method | /private/tmp/story32-coordinator-final.py and complete protocol/runner review | 0 | PASS |
+| Exactly two released API calls and finite outputs | Successful execution records and same independent audit | 0 | PASS |
+| Independent points, all shared draws and percentile extraction | Same coordinator audit with independent sklearn calculations and RNG reconstruction | 0 | PASS |
+| Original failure and unchanged guard preserved | Exact metadata-only runner comparison and failed-artifact hashes | 0 | PASS |
+| Historical/source/test/input preservation | Same audit before this coordinator ledger update | 0 | All 326 inherited hashes and delivered artifacts preserved |
+| Exact result document, prose, links and whitespace | Full document review and document checks | 0 | PASS |
+
+Coordinator audit summary:
+STORY32_COORDINATOR_FINAL_PASS: 326 inherited hashes and all delivered artifacts preserved; exact metadata-only runner difference and failed evidence intact; two fixed results independently match points, all 1000 saved shared draws per metric and linear quantiles; document values/prose pass; AP interval contains zero and ROC interval is above zero; no paired API rerun
+
+The first execution exited 1 before either API call because optional platform metadata
+opened /dev/null read/write. The runner's own output-directory assertion rejected it.
+The authorized new runner copy changed only that metadata probe to os.uname fields,
+omitting nodename. Its identical write guard remained active. The new execution exited 0.
+Both runner versions, failed evidence and successful arrays remain preserved.
+
+The recent required full check remains unchanged-input evidence, exit 0:
+145 passed in 186.65s (0:03:06). No source, tests, configuration or dependencies changed.
+The suite was not repeated after the analysis. The independent audit called no paired API.
+This acceptance adds only the new result document and this coordinator ledger afterward.
+The original execution-checkpoint progress bytes remain available in 07af63d:PROGRESS.md.
+Ten positive groups, six-decimal scores and unproven original generation commits limit
+interpretation. No equality, general superiority or replacement historical verdict follows.
+No further analysis, detector run or paid reviewer pass is authorized by this result.
+
 ## Story 31 accepted paired-analysis preflight
 
 Outcome: commit the approved exploratory amendment and freeze the one comparison with
