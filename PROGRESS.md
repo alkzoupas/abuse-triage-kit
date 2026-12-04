@@ -3,6 +3,36 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Story 33 integration phase 1 accepted
+
+Outcome: combine the accepted research tip 8cfa4a2 with the accepted Story 27 BYO
+input fix f571ca4 on the new story33-integrate-byo feature branch.
+Status: verified uncommitted merge, accepted for this coordinator merge commit.
+Git merged the progress log automatically. No conflict resolution or new code was needed.
+
+| Criterion | Coordinator evidence | Exit | Result |
+| --- | --- | --- | --- |
+| Exact accepted BYO implementation, test and imported lock | /private/tmp/abuse-integration-phase1-coordinator.py, working tree and index compared with f571ca4 | 0 | PASS |
+| Every inherited test and other research/source file preserved | Same independent byte audit | 0 | PASS |
+| Progress merge contains exact Story 27 entry and all starting bytes | Same audit before this acceptance ledger | 0 | PASS |
+| Correct uncommitted parents and unchanged existing refs/results | Same audit and merge-state review | 0 | PASS |
+| Full combined project verification | OMP_NUM_THREADS=1 PYTHONPATH=src make check PY=/Users/alkzoupas/code/abuse-triage-kit/.venv/bin/python | 0 | 150 passed in 190.16s (0:03:10) |
+| Report prose and staged/working whitespace | Same coordinator audit and Git checks | 0 | PASS |
+
+Coordinator summary:
+ABUSE_PHASE1_COORDINATOR_BYTES_PASS: exact accepted BYO source/test/lock in worktree and index; every inherited test and historical file preserved; exact progress insertion; refs and uncommitted merge parents unchanged; original verification artifact untouched; prose/whitespace pass
+
+Worker full check was separately observed as 150 passed in 267.59s (0:04:27), exit 0.
+The first merge attempt exited 128 before starting because the sandbox could not create
+external Git metadata. The authorized exact escalated command exited 0 and stopped before
+committing. Both attempts and the corrected evidence-inventory error remain recorded in
+results/story33-abuse-integration/phase1/INTEGRATION-PHASE1.md.
+The coordinator audit captured the existing verifier's identical proposed artifact output
+without overwriting it. This acceptance ledger is the only authored product change afterward.
+The imported lock remains byte-identical to Story 27. No accepted test was altered.
+No historical result, preregistration, README, base branch, model fit or paid call changed.
+Next: merge accepted Story 28 in the same feature workspace after this green commit.
+
 ## Story 32 accepted exploratory paired result
 
 Outcome: apply the exact released fixed-score procedure to the single frozen comparison.
@@ -96,6 +126,21 @@ Next: declare the owner-approved exact paired-analysis scope and fixed-score inp
 The dated amendment must be reviewed and committed before computing new paired intervals.
 
 ## Stories
+- [x] 27 Malformed BYO input errors (2026-12-02), alkzoupas/story27-byo-input-errors branch.
+  Outcome: malformed CSV/JSONL records produce CLI input errors before training or output.
+  Acceptance: surplus CSV value on line 2; JSONL array/null on line 3 after a blank line;
+  error names file, physical line and reason; training sentinel untouched; output absent;
+  valid examples preserved; full make check passes.
+  Status: coordinator accepted after diff review and full check; included in this commit.
+  Dispatch ctx_d8f8427647da. Existing tests/test_byo.py unchanged.
+  Decision: validate shape centrally in _rows through BYOError; preserve unrelated exceptions.
+  Evidence ledger (coordinator run; exact shared-venv command in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | CSV surplus, JSONL array/null, physical line and error text | New parameterized malformed-record CLI test, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | No training or output on input errors | Training sentinel and absent-output assertions, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | Valid CSV/JSONL and existing BYO examples | New valid-record cases and unchanged test_byo.py, full make check | 0 | 143 passed in 205.15s (0:03:25) | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 143 passed in 205.15s (0:03:25) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0

@@ -1,0 +1,1 @@
+{"story": "27: BYO malformed record CLI input errors", "paths": ["tests/test_byo.py", "tests/test_byo_malformed_cli.py"]}
