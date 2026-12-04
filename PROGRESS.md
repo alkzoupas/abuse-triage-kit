@@ -3,6 +3,32 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Story 31 accepted paired-analysis preflight
+
+Outcome: commit the approved exploratory amendment and freeze the one comparison with
+complete saved inputs before calculating any paired interval. Status: accepted on the
+story30-readme-comparisons feature branch, pending this commit. No new evaluation metric,
+interval or outcome was calculated. Historical results and original input files are unchanged.
+
+| Criterion | Coordinator evidence | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Exact approved amendment and original bytes | Complete diff review and /private/tmp/story31-coordinator-check.py | 0 | Original preregistration prefix and historical draft preserved | PASS |
+| Frozen comparison and blocked exclusions | Same reviewed validation and coordinator check | 0 | One comparison, eleven blocked rows, fixed bootstrap choices | PASS |
+| Input/source hashes and pairing | Same read-only check | 0 | Five input and five source hashes, ordered identifiers and class units match | PASS |
+| Exploratory and conditional-score limits | Complete protocol/API review | review | Rounded saved scores, provenance limits and unadjusted per-metric intervals disclosed | PASS |
+| Preserve inherited source/tests/locks/results | Same coordinator check before this progress update | 0 | Every other inherited file matches 47655f6, original manifest untouched | PASS |
+| Authored prose, links and whitespace | Same coordinator check | 0 | STORY31_COORDINATOR_PREFLIGHT_PASS | PASS |
+| Required full project check | OMP_NUM_THREADS=1 PYTHONPATH=src make check PY=/Users/alkzoupas/code/abuse-triage-kit/.venv/bin/python | 0 | 145 passed in 186.65s (0:03:06) | PASS |
+
+The sandboxed coordinator check exited 2 at mypy. Its diagnostic traceback identified
+SQLite cache access failure. The exact escalated full check passed with no warning summary.
+The worker recovered its original full check after quota interruption without rerunning it,
+exit 0: 145 passed, 1 warning in 401.80s (0:06:41). Those are separate observed commands.
+The coordinator validator captured the worker's identical manifest output without overwriting
+the original artifact. It called no metric API. The immutable input hashes and exact method
+are recorded in docs/PAIRED-ANALYSIS-PROTOCOL.md. Further calculation requires the separate
+coordinator analysis release, limited to those two metrics on that one saved comparison.
+
 ## Story 30 accepted README comparison-rule clarification
 
 Outcome: README explains the endpoint-inclusive original interval-overlap rule, plain

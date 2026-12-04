@@ -717,3 +717,32 @@ here (two crew-mates in one batch would show the reviewer cross-account evidence
 therefore **5 batches of 37 or 38 accounts** (batch size 38 passed to `assign_batches`), not 4
 of 47. Arm B' is still batches 00 and 01, now about 75 accounts. Reviewers: 7, not 6. Known
 difference added: these batches are smaller than the original 46 to 48.
+
+### 2026-12-03: approved exploratory paired detector comparison, preflight only
+
+The owner approved the historical draft below on 2026-12-03 and said to keep going.
+The draft is preserved verbatim as history:
+
+```text
+"Draft amendment for owner approval, 2026-12-02, exploratory: apply paired percentile intervals for AP and ROC-AUC to existing matched-account detector comparisons, including gb+sim3 versus gb on ordinary template-operator in-family cells and gb+sim2 versus gb on template-operator cells, using shared stratified account or group resamples and fixed detector scores; no eval data were analyzed here, and owner approval, amendment, review and commit remain."
+```
+
+This amendment declares an exploratory use of existing evaluation data. No new paired
+intervals or outcomes have been computed at this checkpoint. Historical intervals,
+hypothesis outcomes and winner calls remain unchanged.
+
+Saved-input availability limits the executable scope to `gb+sim2` minus `gb` on seed 9001,
+standard mode, s = 0.5, 5,000 accounts, `in_family`, `template_operator` against benign
+accounts. AP and ROC-AUC use the same saved, aligned scores and truth. The coordinator
+confirmed this narrower scope after the availability check. The scope follows available
+inputs and the declared comparisons, without selection by outcomes.
+
+The [paired-analysis protocol](docs/PAIRED-ANALYSIS-PROTOCOL.md) freezes file hashes,
+pairing rules and resampling choices. It records the other named comparisons as blocked
+by missing saved inputs. Do not regenerate scores or truth to fill those gaps.
+The method uses 1,000 shared stratified cluster draws per metric, bootstrap seed 20261203,
+alpha = 0.05 and percentile intervals. AP uses plain draws. ROC-AUC uses the accepted
+continuity correction. Neither metric gets few-cluster widening or multiplicity correction.
+These are exploratory per-metric intervals conditional on the saved scores.
+
+Coordinator review and commit of this checkpoint must precede a separate analysis release.
