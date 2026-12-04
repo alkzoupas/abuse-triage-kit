@@ -154,6 +154,21 @@ The dated amendment must be reviewed and committed before computing new paired i
   | Both conditions required | Four known-answer conjunction cases, full make check | 0 | 145 passed in 202.34s (0:03:22) | PASS |
   | Existing single and bundled rules unchanged | Existing test_rules.py unchanged; single-score cases; full suite | 0 | 145 passed in 202.34s (0:03:22) | PASS |
   | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 145 passed in 202.34s (0:03:22) | PASS |
+- [x] 29 Require historical preregistration anchors (2026-12-02), alkzoupas/story29-prereg-anchors branch.
+  Outcome: missing expected anchor paths or first-commit lookups fail CI clearly.
+  Acceptance: path-specific failures; existing complete-history, distinct-commit and ancestry
+  checks preserved; synthetic failure cases do not change real Git history; full make check passes.
+  Status: coordinator accepted after full diff review and verification; included in this commit.
+  Dispatch ctx_1d7b1c36715a. Both historical skips became strict assertions.
+  Decision: isolate failure cases with temporary paths and mocked lookups, preserving real history.
+  Evidence ledger (2026-12-02; exact local-venv command in orchestration STATE.md):
+  | Criterion | Check | Exit | Summary | Result |
+  | --- | --- | --- | --- | --- |
+  | Missing paths fail naming either anchor | New parameterized missing-path cases, full make check | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | Empty history fails naming either anchor | New parameterized empty-history cases, full make check | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | Existing complete-history, preregistration, distinct-commit and ancestry assertions preserved | Coordinator diff review and original tests in full suite | 0 | 142 passed in 201.66s (0:03:21) | PASS |
+  | No real paths or history altered by regressions | Coordinator fixture review | n/a | Only temporary paths and patched lookups | PASS |
+  | Lint, formatting, typing and full suite | OMP_NUM_THREADS=1 PYTHONPATH=src make check, PY set to shared venv | 0 | All checks passed!; 62 files already formatted; Success: no issues found in 37 source files; 142 passed in 201.66s (0:03:21) | PASS |
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
 - [x] 4 Oracle (eval/oracle.py). Dev 101: oracle AP = 1.0 all families at s=1, ~base rate at s=0
@@ -464,3 +479,45 @@ No product file was changed to resolve that audit error.
 The coordinator appended this acceptance section after functional verification.
 No detector fit, evaluation analysis, API call, historical result edit, push or base move occurred.
 Next: commit this green feature merge before integrating accepted Story 29.
+
+## Story 33 integration phase 3 acceptance, 2026-12-04
+
+The accepted historical-anchor guards are integrated without rewriting their accepted bytes.
+The imported order test replaces the two silent continuations with strict anchor assertions.
+Its complete-history, distinct-commit and ancestry assertions remain intact.
+The imported regression cases use temporary paths and mocked lookups, preserving real history.
+The owner restored the all-tests manifest. The coordinator verified and staged those exact bytes.
+All starting progress bytes remain, with the exact accepted Story 29 entry inserted after Stories 27 and 28.
+
+Worker task task_67f03c69a23e completed with "161 passed in 272.74s (0:04:32)", exit 0.
+Coordinator command from this integration workspace:
+
+```sh
+OMP_NUM_THREADS=1 PYTHONPATH=src make check PY=/Users/alkzoupas/code/abuse-triage-kit/.venv/bin/python
+```
+
+Observed exit 0. Exact summaries:
+
+```text
+All checks passed!
+65 files already formatted
+Success: no issues found in 37 source files
+161 passed in 199.12s (0:03:19)
+```
+
+| Criterion | Coordinator evidence | Exit | Result |
+| --- | --- | --- | --- |
+| Accepted guard and order tests match b82b1c3 | Exact incoming/index/worktree comparison | 0 | PASS |
+| All other inherited tests, source and documents preserved | Independent source hash comparison before and after full check | 0 | 94 other inherited files unchanged |
+| All-tests protection and both progress histories retained | Exact owner manifest and reversible Story 29 insertion | 0 | PASS |
+| Original results, refs, parents and evidence unchanged | Independent audit before and after full check | 0 | 25 original results and 35 evidence files unchanged |
+| Lint, formatting, typing and combined full suite pass | Named coordinator make check | 0 | 161 passed in 199.12s (0:03:19) |
+
+Independent summary: COORDINATOR_ABUSE_PHASE3_PASS. Both complete audit runs exited 0.
+Whitespace and accepted ancestor checks also exited 0.
+No new behavior-red evidence is claimed for importing accepted test tooling.
+The coordinator appended this ledger after functional verification.
+The planned BYO, empty-rule and history-guard integrations are complete on this feature branch.
+Main, historical results, frozen paired inputs and research approval boundaries remain unchanged.
+No model fit, evaluation analysis, paid call, archive action or push occurred.
+Next: commit this green merge and retain the feature branch for owner review.
