@@ -116,13 +116,24 @@ a cost figure, and a second eval seed.
 - **In-family vs held-out** has one chart per family. Filled dots are in-family, hollow are
   held-out, whiskers are 95% CIs, and the dashed line is the base rate. A whisker crossing
   the null PR-AUC (shown per detector in the table) means "no detectable signal".
-  Overlapping whiskers between two detectors mean "no detectable difference". Families with fewer than 10 test groups are flagged as
-  having wide CIs.
+  For the original winner calls, rules and `gb+sim` tie if their separate 95% PR-AUC intervals
+  overlap, including at an endpoint. Otherwise, the higher PR-AUC point estimate wins, under
+  the [pre-registered rule](PREREGISTRATION.md#what-counts-as-a-null-a-win-and-a-miss).
+  The report shows calls with both pre-registered and widened intervals.
+  A tie under this rule does not establish equal performance. Families with fewer than 10
+  test groups are flagged as having wide CIs.
 - **Template operator** compares the models with the pre-registered similarity feature
   (`+sim`) and the post-hoc v2 (`+sim2`, exploratory) against neither.
 - **Cost** is tokens × placeholder prices. Replace `config/prices.yaml` with real prices first.
 - **Expected vs actual** scores every pre-registered expectation as hit or MISS.
 - **What this can't tell you** is written for a buyer deciding whether to run this on their own events.
+
+The accepted [`paired_bootstrap` API](src/triage_kit/eval/metrics.py) computes the first detector's
+AP or ROC-AUC minus the second's, with a percentile interval from shared stratified cluster
+draws. AP uses plain draws. ROC-AUC uses the existing continuity correction. These intervals
+condition on aligned, fixed scores and exclude training or scoring uncertainty. This is a
+different comparison from overlap of separate intervals. It has not been applied to the
+published results. The original detector winner calls and all published numbers remain unchanged.
 
 ## Plugging in a real LLM
 

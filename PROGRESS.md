@@ -3,6 +3,30 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Story 30 accepted README comparison-rule clarification
+
+Outcome: README explains the endpoint-inclusive original interval-overlap rule, plain
+and widened calls, and the accepted fixed-score paired API without changing published numbers.
+Status: accepted on the story30-readme-comparisons feature branch, pending this commit.
+No paired analysis was applied. Source, tests, locks and all historical results stayed fixed.
+
+| Criterion | Coordinator evidence | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Match original rule and paired API | Complete README diff/source/preregistration review | review | Endpoint overlap, first-minus-second, AP plain draws, corrected ROC and fixed-score limits match code | PASS |
+| Preserve published material | Reviewed and reran results/story30-readme-evidence/check.py | 0 | PASS: README bytes outside the two explanatory spans match base 9e70620 | PASS |
+| Preserve interpretation/history | Complete authored prose and original text review | review | No equality or new paired-result claim | PASS |
+| Links, authored prose and whitespace | Same document checker | 0 | Story 30 document checks: PASS | PASS |
+| Required full project check | OMP_NUM_THREADS=1 PYTHONPATH=src make check PY=/Users/alkzoupas/code/abuse-triage-kit/.venv/bin/python | 0 | 145 passed in 183.32s (0:03:03) | PASS |
+| Preserve other inherited files | Same checker, before coordinator progress update | 0 | PASS: every inherited file except README is byte-preserved and new evidence is ignored | PASS |
+
+The document checker first failed on a sandbox evidence-file write, then the exact
+escalated rerun passed. No hook was bypassed. Worker full checks were separately recorded
+as 145 passed, 1 warning in 408.83s (0:06:48). Coordinator full check had no warning summary.
+All original failed/interrupted historical checks remain in their ledgers.
+Evidence is retained under ignored results/story30-readme-evidence/.
+Next: declare the owner-approved exact paired-analysis scope and fixed-score input inventory.
+The dated amendment must be reviewed and committed before computing new paired intervals.
+
 ## Stories
 - [x] 1 Skeleton (pyproject, Makefile, CI, MIT) · [x] 2 Schema (dataclasses + JSON Schema)
 - [x] 3 Generator: benign + 6 families, knob s, truth/ kept separate
