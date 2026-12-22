@@ -55,11 +55,21 @@ class AnthropicProvider:
             )
         else:
             resp = self.client.messages.create(**kw)
-        usage = resp.usage
-        if getattr(resp, "stop_reason", None) == "refusal":
+        stop_reason = getattr(resp, "stop_reason", None)
+        if stop_reason == "refusal":
             text = ""  # declined: parse_verdict maps this to a neutral 0.5
         else:
             text = "".join(
                 getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text"
             )
-        return LLMResponse(text, int(usage.input_tokens), int(usage.output_tokens))
+        # with `iterations`, every attempt is listed there; the top-level usage is the last one
+        attempts = getattr(resp.usage, "iterations", None) or []
+        counted = attempts or [resp.usage]
+        return LLMResponse(
+            text,
+            sum(int(u.input_tokens) for u in counted),
+            sum(int(u.output_tokens) for u in counted),
+            stop_reason,
+            getattr(resp, "model", None),
+            any(u.type == "fallback_message" for u in attempts),
+        )

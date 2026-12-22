@@ -12,6 +12,9 @@ class LLMResponse:
     text: str
     tokens_in: int
     tokens_out: int
+    stop_reason: str | None = None
+    served_by: str | None = None  # the model that answered
+    fell_back: bool = False  # a fallback model was tried
 
 
 class LLMProvider(Protocol):

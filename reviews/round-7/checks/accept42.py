@@ -244,7 +244,7 @@ def refusals(b: Box) -> None:
     b.file(JOURNAL).write_bytes(text)
     ev = next(b.data.rglob("events.jsonl"))
     old = ev.read_bytes()
-    ev.write_bytes(old + b"\n")
+    ev.write_bytes(b"\n".join(old.rstrip(b"\n").split(b"\n")[:-1]) + b"\n")  # one event fewer, still valid data
     r = b.run("--limit", "20", "--yes")
     check("changed data is refused", r.returncode == 2 and len(b.calls()) == n, (r.returncode, r.stderr[-200:]))
     ev.write_bytes(old)

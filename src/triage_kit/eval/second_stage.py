@@ -7,7 +7,9 @@ See PREREGISTRATION.md, AMENDMENTS (2026-11-09). Exploratory.
 Stage 1 (`gb+sim`) flags its top k accounts in a cell. Stage 2 ranks only the accounts stage 1
 did not flag and flags its own top k. Added recall = family accounts stage 2 catches / all
 family accounts in the cell. Reads the subagent bundles written by `subagent_pass collect`
-(prompt v1 and v2) and writes results/<run>/second_stage.json.
+(prompt v1 and v2) and writes results/<run>/second_stage.json. With `--reviewer api` it reads
+the bundles of a complete `llm_pass` instead, ranks an account with no score below every scored
+one, and writes results/<run>/second_stage_api_<model>.json.
 
 This is a retrospective calculation on fixed scores. The reviewer scored every test account
 once, in mixed batches, before any stage-1 filtering; the same score per account is reused in
@@ -25,11 +27,13 @@ reviewer or a rebatching.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, NoReturn
 
 import numpy as np
 import numpy.typing as npt
@@ -176,9 +180,40 @@ def cell_second_stage(
     return out
 
 
-def bundle_path(results_dir: Path, model: str, version: str) -> Path:
+def bundle_path(results_dir: Path, model: str, version: str, reviewer: str = "subagent") -> Path:
     suffix = "" if version == "v1" else f"_{version}"
-    return results_dir / f"llm_bundle_subagent_{model.replace('/', '_')}{suffix}.json"
+    kind = "subagent_" if reviewer == "subagent" else ""
+    return results_dir / f"llm_bundle_{kind}{model.replace('/', '_')}{suffix}.json"
+
+
+def _refuse(why: str) -> NoReturn:
+    print(f"Refusing: {why}")
+    raise SystemExit(2)
+
+
+def _ensure_data(cfg: RunConfig) -> Path:
+    data_dir = cfg.data_root / cfg.name
+    if not (data_dir / "events.jsonl").exists():
+        g = generate(GeneratorConfig(seed=cfg.seed, s=cfg.s, n_accounts=cfg.n_accounts))
+        write_generated(g, data_dir)
+    return data_dir
+
+
+def _api_bundles(cfg: RunConfig, model: str) -> dict[str, dict[str, Any]]:
+    """The API pass's bundles, refused unless each is complete and scored this data."""
+    out_dir = cfg.results_root / cfg.name
+    paths = {v: bundle_path(out_dir, model, v, "api") for v in ("v2", "v1")}
+    found = {v: json.loads(p.read_text()) for v, p in paths.items() if p.exists()}
+    if not found:
+        _refuse(f"no API bundle for {model} in {out_dir}")
+    for v, b in found.items():
+        if b.get("complete") is not True:
+            _refuse(f"{paths[v]} is not complete; finish the llm_pass first")
+    events = (_ensure_data(cfg) / "events.jsonl").read_bytes()
+    for v, b in found.items():
+        if b.get("events_sha256") != hashlib.sha256(events).hexdigest():
+            _refuse(f"{paths[v]} was scored on other events than {cfg.name} holds")
+    return {f"llm:{v}": b for v, b in found.items()}
 
 
 class Stage1(NamedTuple):
@@ -200,9 +235,7 @@ def fit_stage1(
     cfg = RunConfig(seed=seed, s=s, n_accounts=n, n_boot=n_boot)
     if data_root is not None:
         cfg = replace(cfg, data_root=data_root)
-    data_dir = cfg.data_root / cfg.name
-    if not (data_dir / "events.jsonl").exists():
-        write_generated(generate(GeneratorConfig(seed=seed, s=s, n_accounts=n)), data_dir)
+    data_dir = _ensure_data(cfg)
     data = read_dataset(data_dir)
     labels = load_truth(data_dir).labels
     splits = {sp.name: sp for sp in make_splits([ae.account for ae in data], labels)}
@@ -225,7 +258,12 @@ def heldout_split_of() -> dict[str, str]:
     return {fam: f"heldout_{i}" for i, fold in enumerate(HELDOUT_FOLDS, 1) for fam in fold}
 
 
-def run(seed: int, s: float, n: int, model: str, n_boot: int = 1000) -> Path:
+def run(
+    seed: int, s: float, n: int, model: str, n_boot: int = 1000, reviewer: str = "subagent"
+) -> Path:
+    api = reviewer == "api"
+    # checked before the models are fitted, so a refusal is quick
+    bundles = _api_bundles(RunConfig(seed=seed, s=s, n_accounts=n), model) if api else {}
     cfg, data, labels, splits, test_ids, stage1, X, te_idx = fit_stage1(seed, s, n, n_boot)
     pos = {ae.account_id: i for i, ae in enumerate(data)}
     rules = RulesDetector(seen_families=FAMILIES)  # every rule on, whatever the fold
@@ -235,11 +273,13 @@ def run(seed: int, s: float, n: int, model: str, n_boot: int = 1000) -> Path:
     )
 
     out_dir = cfg.results_root / cfg.name
-    llm: dict[str, dict[str, float]] = {}
-    for version in ("v2", "v1"):
-        p = bundle_path(out_dir, model, version)
-        if p.exists():
-            llm[f"llm:{version}"] = json.loads(p.read_text())["scores"]
+    llm: dict[str, dict[str, float]] = {name: b["scores"] for name, b in bundles.items()}
+    if not api:
+        for version in ("v2", "v1"):
+            p = bundle_path(out_dir, model, version)
+            if p.exists():
+                llm[f"llm:{version}"] = json.loads(p.read_text())["scores"]
+    no_score = -1.0 if api else 0.5  # -1: below every scored account
 
     heldout_of = heldout_split_of()
     cells = []
@@ -250,7 +290,8 @@ def run(seed: int, s: float, n: int, model: str, n_boot: int = 1000) -> Path:
             y = np.array([int(labels[a]["family"] == fam) for a in ids])
             s1 = np.array([stage1[sp.name][a] for a in ids])
             second: dict[str, npt.ArrayLike] = {
-                name: np.array([float(sc.get(a, 0.5)) for a in ids]) for name, sc in llm.items()
+                name: np.array([float(sc.get(a, no_score)) for a in ids])
+                for name, sc in llm.items()
             }
             second["rules:all"] = np.array([float(rules_all[a]) for a in ids])
             second["more-stage-1"] = s1
@@ -267,8 +308,14 @@ def run(seed: int, s: float, n: int, model: str, n_boot: int = 1000) -> Path:
         "llm_present": sorted(llm),
         "cells": cells,
     }
+    name = "second_stage.json"
+    if api:
+        result["reviewer"] = reviewer
+        result["unscored"] = {k: dict(Counter(b["unscored"].values())) for k, b in bundles.items()}
+        result["n_fell_back"] = {k: b["n_fell_back"] for k, b in bundles.items()}
+        name = f"second_stage_api_{model.replace('/', '_')}.json"
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / "second_stage.json"
+    path = out_dir / name
     path.write_text(json.dumps(result, sort_keys=True, indent=1) + "\n")
     return path
 
@@ -282,8 +329,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=5000)
     ap.add_argument("--model", default="unknown")
     ap.add_argument("--boot", type=int, default=1000)
+    ap.add_argument("--reviewer", choices=("subagent", "api"), default="subagent")
     a = ap.parse_args(argv)
-    print(f"wrote {run(a.seed, a.s, a.n, a.model, a.boot)}")
+    print(f"wrote {run(a.seed, a.s, a.n, a.model, a.boot, a.reviewer)}")
     return 0
 
 

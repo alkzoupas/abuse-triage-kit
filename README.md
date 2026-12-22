@@ -246,20 +246,53 @@ class LLMProvider(Protocol):
 the reply (`{"verdict": ..., "score": 0-1, "rationale": ...}`), and logs tokens per call.
 To use another vendor, write a provider of a few lines and pass it in.
 
-An Anthropic provider is included (`anthropic_provider.py`; `pip install -e ".[anthropic]"`).
-The pass is opt-in at every step: it runs only when `ANTHROPIC_API_KEY` is set in your
-environment, prints a cost estimate from `config/prices.yaml` first, and does nothing
-without `--yes`:
+`LLMResponse` also has three optional fields: `stop_reason`, `served_by` (the model that
+answered) and `fell_back`. The API pass below uses them.
+
+An Anthropic provider is included (`anthropic_provider.py`). Install it with
+`pip install -e ".[anthropic]"`.
+The API pass runs only when `ANTHROPIC_API_KEY` is set in your environment, prints a cost
+estimate from `config/prices.yaml` first, and calls nothing without `--yes`. The prices in that
+file are placeholders until you edit them. Go in this order:
 
 ```bash
-python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 --limit 200
+# 1. estimate: calls nothing
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5
+# 2. pilot: 20 accounts
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 --limit 20 --yes
+# 3. read the projected tokens and cost for all test accounts, then run the full pass
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 --yes
 ```
 
-Add `--yes` to actually call the API. Server-side refusal fallbacks are on by default
-(`--no-fallbacks` turns them off); a refused account scores a neutral 0.5. The pass writes a
-scores-only bundle (`results/<run>/llm_bundle_<model>.json`, no prompts or rationales), and
-the next `make demo` adds a "Real LLM pass" section from it. Tests exercise this provider
-only against a stub client, and the test suite fails if any test tries to build a real one.
+The full pass reuses the pilot's replies. Each reply is saved to
+`results/<run>/llm_pass_<model>.jsonl` as it arrives, so if the pass stops you run the same
+command again and it asks only for what is missing. It refuses to go on if the model, the
+prompt, `--max-tokens`, `--effort`, the fallback setting or the data have changed.
+`--prompt-version v2` uses the second prompt and adds `_v2` to the file names. `--workers` sets
+how many calls run at once (default 4).
+
+Each saved reply has a status, and only `ok` has a score:
+
+| Status | Meaning | Asked again |
+|---|---|---|
+| `ok` | a finished reply with a score from 0 to 1 | no |
+| `refused` | the model declined | with `--retry-failed` |
+| `truncated` | the reply hit `--max-tokens` | with `--retry-failed` |
+| `malformed` | any other reply | with `--retry-failed` |
+| `error` | the call failed after the SDK's own retries | on the next run |
+
+The pass stops with exit code 1 when the API says the setup is wrong. A bad key or an unknown
+model name are examples. It also stops after 5 errors in a row. Ctrl-C saves the running calls
+and exits with 130.
+
+Server-side refusal fallbacks are on by default (`--no-fallbacks` turns them off), so another
+model may answer. The pass counts those answers. A pass that ends writes a scores-only bundle
+(`results/<run>/llm_bundle_<model>.json`, no prompts or rationales), and the next `make demo`
+adds a "Real LLM pass" section from it. Once every test account has a reply,
+`python -m triage_kit.eval.second_stage --seed 9001 --model <model> --reviewer api` computes
+the second-stage table from the bundles. An account with no score ranks below every scored one.
+
+Tests use a fake client only, and the test suite fails if any test tries to build a real one.
 
 ## Bring your own events
 
