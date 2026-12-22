@@ -76,6 +76,10 @@ abusive).
 | promo abuse | 78% | 12% | 6% |
 | template operator | 76% | 12% | 0% |
 
+This table and the bullets below it come from commit 889d349 or earlier. Later commits fix the
+takeover feature that the model and the rules use, so rerunning the commands gives somewhat
+different numbers.
+
 - **The LLM helps most where the model is blind.** The reviewer is Claude Opus with a prompt
   that names no abuse type. On the two types the model misses, it recovers most of the rest.
 - **Hand-written rules do about as well there.** The rules were written knowing what was

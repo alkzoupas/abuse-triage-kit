@@ -119,3 +119,27 @@ def test_profile_update_counts_as_account_change() -> None:
 
 def test_oracle_gives_takeover_bonus_for_profile_update() -> None:
     assert oracle_scores("ato", [_takeover(change="profile_update")], {})[0] == 20.0
+
+
+def test_change_exactly_an_hour_after_login_counts() -> None:
+    assert account_features(_takeover(change_after=3600))[FEATURE] == 1.0
+
+
+def test_change_after_several_ordinary_events_counts() -> None:
+    ae = _account(
+        (0, "login", OWN),
+        (10_200, "login", NEW),
+        *[(10_300 + i, "view", NEW) for i in range(5)],
+        (10_800, "payout_change", NEW),
+    )
+    assert account_features(ae)[FEATURE] == 1.0
+
+
+def test_oracle_no_bonus_for_first_ever_login() -> None:
+    ae = _account((0, "login", NEW), (600, "payout_change", NEW))
+    assert oracle_scores("ato", [ae], {})[0] == 0.0
+
+
+def test_oracle_no_bonus_for_change_more_than_an_hour_after_login() -> None:
+    # Only the 10 failed logins score.
+    assert oracle_scores("ato", [_takeover(change_after=3601)], {})[0] == 10.0

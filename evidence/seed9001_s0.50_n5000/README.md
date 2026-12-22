@@ -24,4 +24,5 @@ python -m triage_kit.eval.second_stage --seed 9001 --model claude-opus-5-5
 `make demo` regenerates the data and the first-stage scores from the seed. The last command
 rewrites `results/seed9001_s0.50_n5000/second_stage.json`, which should match the copy here
 only at commit 889d349 or earlier. Later commits fix the new-device takeover feature, which
-stage 1 and the rules use, so their recomputed numbers will differ.
+stage 1 and the rules use, so their recomputed numbers will differ. The recall in
+`batch_check.json` depends on stage 1 too, so both files belong to commit 889d349 or earlier.

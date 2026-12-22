@@ -21,6 +21,11 @@ M = {
     "7 feature: payout change ignored": (F, '("profile_update", "payout_change") and x.ts', '("profile_update",) and x.ts'),
     "8 feature: profile update ignored": (F, '("profile_update", "payout_change") and x.ts', '("payout_change",) and x.ts'),
     "9 oracle: only login events make a device known": (O, OG, 'if e.type == "login":\n            seen.add'),
+    # Survivors named by the round 3 code review.
+    "10 feature: exactly one hour does not count": (F, "x.ts - e.ts <= HOUR", "x.ts - e.ts < HOUR"),
+    "11 feature: look-ahead cut to 2 events": (F, "ev[i + 1 : i + 12]", "ev[i + 1 : i + 3]"),
+    "12 oracle: first login counts as new": (O, "e.device_id not in seen and seen:", "e.device_id not in seen:"),
+    "13 oracle: no one-hour limit": (O, " and x.ts - e.ts < HOUR for x in later", " for x in later"),
 }
 
 
