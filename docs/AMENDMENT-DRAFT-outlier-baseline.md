@@ -1,6 +1,6 @@
-# DRAFT awaiting owner approval (2026-12-22): outlier scores as a second stage
+# Approved draft (2026-12-22): outlier scores as a second stage
 
-This draft declares, before any run, how the LLM second stage will be compared with two free outlier scores. Only the text between the markers is meant to be appended to `PREREGISTRATION.md`, and only once the owner approves it.
+The owner approved this draft on 2026-12-22, and the text between the markers was appended to `PREREGISTRATION.md` that day with the date filled in. `PREREGISTRATION.md` is the version that counts. This file stays as the record of what was approved.
 
 <!-- BEGIN TEXT TO APPEND TO PREREGISTRATION.md -->
 

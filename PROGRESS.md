@@ -31,9 +31,9 @@ or less".
 Outcome: a declared comparison of the LLM second stage with a free outlier score, ready for the owner
 to approve or change. Draft: `docs/AMENDMENT-DRAFT-outlier-baseline.md`.
 Status: redrafted after the round 3 design review (BLOCK, ten findings, `reviews/round-3/TRIAGE.md`).
-The reviewer's closing check says APPROVABLE, and its two wording fixes are in. Waiting for the owner's
-decision. The code for the seed 9001 run does not exist, and no second stage or outlier score has run on
-seed 9001 since the fix. Correction: an earlier version of this entry said nothing had run on seed 9001.
+The reviewer's closing check says APPROVABLE, and its two wording fixes are in. The owner approved it on
+2026-12-22 ("do it"), and it is now in `PREREGISTRATION.md`. At that point the code for the seed 9001 run
+did not exist, and no second stage or outlier score had run on seed 9001 since the fix. Correction: an earlier version of this entry said nothing had run on seed 9001.
 The demo test scores every detector on the eval seeds in a temporary folder, so it did so with the fixed
 feature. Nobody opened that output.
 
