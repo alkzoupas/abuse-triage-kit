@@ -152,7 +152,7 @@ test could hardly have shown an outlier score ahead.
 This is one synthetic data set. The LLM's results on it were already known when we set the rule
 for this comparison.
 
-Limits: synthetic data, one eval seed, small counts per type. Claude wrote the generator and
+Limits of these two second-stage tests: synthetic data, one eval seed, small counts per type. Claude wrote the generator and
 did the reviewing, so the planted abuse may be easy for it. Each test is one abuse type
 against benign accounts, not a mixed queue, so precision will not transfer. There is no cost
 figure. Both second-stage analyses are exploratory and were added after the original
@@ -162,17 +162,44 @@ known.
 All findings, with intervals and every miss: [docs/FINDINGS.md](docs/FINDINGS.md). The scores
 behind the tables: [evidence/](evidence/).
 
+## Harder data
+
+We made our synthetic data harder and tested on it. A data set here is one freshly generated marketplace of 5,000 made-up accounts. We used 40, all from one generator, so they share its assumptions. We gave some ordinary accounts odd habits, such as browsing very fast. We chose these habits so that each one can trip one of our hand-written rules, so this data is harder on the rules than on the other methods. All abuse types compete for one review queue. A model flags 200 accounts, then a free second method flags 200 of the rest. To test a type of abuse, we left it and similar types out of the model's training. No language model has been run on this data.
+
+Averaged over the six abuse types, the hand-written rules added the most abuse the model had not trained on. Any later language-model reviewer has to beat the hand-written rules.
+
+With half as many odd accounts the highest-scoring second method was the hand-written rules, and with twice as many it was the sum of squared z-scores.
+
+Picking 200 accounts at random would catch about 10% of any type. A low figure can also mean that other abuse took the flags. In the shared queue, the model did better than random picks on promo abuse (13%), card testing (15%) and template operator (20%). In the shared queue, this test did not show the model doing better than random picks on account takeover (5%), review ring (11%) and scraping (10%).
+
+One simple measure still separates account takeover and card testing well.
+
+Each number: mean (95% interval).
+
+| type | stage-1 recall | recall with only ordinary competitors | added recall: the hand-written rules | added recall: IsolationForest | added recall: the sum of squared z-scores | added recall: letting the model flag more |
+|---|---|---|---|---|---|---|
+| account takeover | 0.051 (0.041 to 0.061) | 0.099 (0.082 to 0.116) | 0.900 (0.884 to 0.916) | 0.778 (0.757 to 0.800) | 0.823 (0.802 to 0.844) | 0.080 (0.060 to 0.100) |
+| review ring | 0.109 (0.079 to 0.138) | 0.288 (0.239 to 0.337) | 0.217 (0.196 to 0.238) | 0.125 (0.100 to 0.149) | 0.085 (0.068 to 0.101) | 0.234 (0.202 to 0.265) |
+| promo abuse | 0.126 (0.108 to 0.145) | 0.176 (0.153 to 0.200) | 0.407 (0.382 to 0.432) | 0.279 (0.255 to 0.304) | 0.424 (0.393 to 0.454) | 0.087 (0.069 to 0.105) |
+| scraping | 0.102 (0.083 to 0.121) | 0.166 (0.135 to 0.196) | 0.833 (0.812 to 0.854) | 0.749 (0.723 to 0.775) | 0.795 (0.772 to 0.817) | 0.086 (0.062 to 0.109) |
+| card testing | 0.147 (0.127 to 0.166) | 0.242 (0.207 to 0.276) | 0.757 (0.731 to 0.782) | 0.738 (0.712 to 0.764) | 0.747 (0.723 to 0.771) | 0.144 (0.113 to 0.175) |
+| template operator | 0.205 (0.161 to 0.249) | 0.286 (0.229 to 0.344) | 0.172 (0.147 to 0.198) | 0.322 (0.280 to 0.364) | 0.321 (0.286 to 0.357) | 0.201 (0.169 to 0.232) |
+
+Commit 5789010
+
+Every number for this test, and limits the text above leaves out: [docs/FINDINGS.md](docs/FINDINGS.md#harder-data).
+
 ## Who did what
 
 Alkis Zoupas set the questions, the pass bars and every decision; he is the "owner" in the
 notes. Claude Code wrote the code and the generator and ran the LLM reviews. A model from a
 second vendor reviewed the second-stage write-up ([reviews/round-1](reviews/round-1/)). The
-outlier comparison was reviewed only by Claude models ([round 3](reviews/round-3/),
-[round 4](reviews/round-4/)).
+outlier comparison ([round 3](reviews/round-3/), [round 4](reviews/round-4/)) and the harder-data
+test ([round 5](reviews/round-5/), [round 6](reviews/round-6/)) were reviewed only by Claude models.
 
-Status: paused in November 2026. The takeover fix and the outlier comparison were added in
-December 2026. Open next steps are an API pass with real token counts, for
-a cost figure, and a second eval seed.
+Status: paused in November 2026. The takeover fix, the outlier comparison and the harder-data test
+were added in December 2026. Open next steps are an API pass with real token counts, for a cost
+figure, and LLM scores on the harder data.
 
 ## How to read the report
 

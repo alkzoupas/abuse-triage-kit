@@ -325,3 +325,281 @@ cross-account-only generator mode, then the ordinary-script mode, then similarit
 in [PREREGISTRATION.md](../PREREGISTRATION.md) (AMENDMENTS) before that run. No generator, rule or
 pre-registered model setting changed. The two generator changes after detectors existed were
 owner-approved and opt-in; each leaves every earlier mode's output byte-identical.
+
+## Harder data
+
+This test is exploratory: it was added after the original pre-registration, the plan written down
+before any detector existed. It was declared on 2026-12-22, before the run, in the last entry of
+[PREREGISTRATION.md](../PREREGISTRATION.md). No language model was called. It ran once, at commit
+5789010, and the outcome is valid. The saved numbers are in
+[evidence/harder_data/](../evidence/harder_data/).
+
+### What was run
+
+The data is synthetic. One **data set** is a freshly generated marketplace of 5,000 made-up
+accounts. A **seed** is the number that fixes what gets generated. The run used seeds 9101 to
+9140, which nothing had used before, so there are 40 data sets. Abuse comes in six types, at
+signal strength s = 0.5. The strength s is the generator's dial for how clearly abuse shows,
+where 0 means not at all.
+
+Some ordinary accounts were given **odd habits**, and this is the **messy** data. Each account
+draws each habit on its own. **Standard** data is the same generator without them.
+
+| odd habit | share of ordinary accounts |
+|---|---|
+| forgotten password | 5% |
+| expired card | 3% |
+| very fast browsing | 2% |
+| reviewing things bought elsewhere | 3% |
+| hunting coupons | 5% |
+| selling in bulk | 2% |
+
+Each data set has one review queue of its test accounts, about 1,920 of them. Review happens in
+two steps, and a **flag** is one account sent to review.
+
+1. The **model** flags 200 accounts. It is `gb+sim`, a boosted tree model that also uses how
+   alike the accounts' sequences of actions are.
+2. A **second method** flags 200 of the rest.
+
+There are five second methods. The two unusualness scores use no labels.
+
+- The rules are written by hand.
+- IsolationForest scores how easily an account can be separated from the others.
+- The sum of squared z-scores adds up how far an account sits from the average on each measure.
+- With more model flags, the model just keeps going.
+- Random picks are the baseline.
+
+**Recall** is the share of a type's accounts that got flagged. **Added recall** is the share the
+second step catches on top of the model. To test a type, the model is trained without it and
+without its **relatives**, the types that leave the same traces. So the model has never seen
+what it is asked to find.
+
+| type tested | relatives also left out of training |
+|---|---|
+| account takeover | template operator |
+| review ring | template operator |
+| promo abuse | template operator, card testing |
+| scraping | none |
+| card testing | promo abuse |
+| template operator | account takeover, review ring, promo abuse |
+
+Unless a heading or line says otherwise, each number is the mean over the 40 data sets with a
+95% **interval** in brackets. That is the range the data supports for the mean. Intervals cover
+retraining and new data from this generator only, and are not trimmed at 0. A **verdict** is a
+yes or no answer fixed in advance. Only questions 1 and 2 carry one.
+
+**Check B** tested the messy data before any detector ran. It used seeds 101 to 103, which are
+kept for development. It asked four things. An **oracle**, which is told how the abuse was planted, can find
+every type at full strength. No single measure gives a type away almost completely. At strength 0
+no measure can tell abuse from ordinary accounts. Each habit sets off its rule about as often as
+designed. It passed at the first attempt.
+
+The **null control** repeats the test at strength 0, where there is nothing to find. It had no
+miss in 30 cells (table at the end).
+
+### Read the verdicts with these
+
+- The rules lead the sum of squared z-scores by 0.015 (0.006 to 0.025). That is small. With twice
+  as many odd accounts, or with 100 flags, the sum of squared z-scores scored highest. The habit
+  shares are invented, so the order of these two methods is not settled for other data.
+- The rules were written by someone who knew what was planted. Each habit was built so that it can
+  trip one of them. These two pull in opposite directions, and the test does not say by how much.
+- For account takeover the model's interval is wholly below random: it did worse than random picks.
+  Other abuse took most of its flags, but that is not the whole story. With only ordinary accounts
+  as competitors it still caught 10%, and random picks would catch about 11%.
+- Review ring is different. With only ordinary competitors the model caught 29%, against 11% in the
+  shared queue. So there, other abuse took flags that would have found it.
+- "Better than random" is a low bar. The best type is at about 20%.
+- One generator, no correction for several comparisons, no LLM.
+- The code was written and reviewed by Claude models only.
+
+### Question 1: which free second method is strongest? (verdict)
+
+A method's score is its added recall averaged over the six types.
+
+| method | added recall, six-type mean | rules minus this method | minus random |
+|---|---|---|---|
+| rules | 0.548 (0.538 to 0.558) | leader | 0.446 (0.437 to 0.456) |
+| IsolationForest | 0.499 (0.487 to 0.510) | 0.049 (0.039 to 0.059) | 0.397 (0.386 to 0.408) |
+| squared z-scores | 0.532 (0.522 to 0.542) | 0.015 (0.006 to 0.025) | 0.431 (0.421 to 0.440) |
+| more model flags | 0.138 (0.127 to 0.150) | 0.409 (0.394 to 0.425) | 0.037 (0.026 to 0.048) |
+| random picks | 0.102 (0.100 to 0.103) |  |  |
+
+**Verdict:** the rules are the bar a later language-model reviewer has to beat. No other method
+is in the bar, because the rules' lead over each one is wholly above 0.
+
+Added recall by type, in the main run:
+
+| type | model's recall | recall with only ordinary competitors | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags |
+|---|---|---|---|---|---|---|
+| account takeover | 0.051 (0.041 to 0.061) | 0.099 (0.082 to 0.116) | 0.900 (0.884 to 0.916) | 0.778 (0.757 to 0.800) | 0.823 (0.802 to 0.844) | 0.080 (0.060 to 0.100) |
+| review ring | 0.109 (0.079 to 0.138) | 0.288 (0.239 to 0.337) | 0.217 (0.196 to 0.238) | 0.125 (0.100 to 0.149) | 0.085 (0.068 to 0.101) | 0.234 (0.202 to 0.265) |
+| promo abuse | 0.126 (0.108 to 0.145) | 0.176 (0.153 to 0.200) | 0.407 (0.382 to 0.432) | 0.279 (0.255 to 0.304) | 0.424 (0.393 to 0.454) | 0.087 (0.069 to 0.105) |
+| scraping | 0.102 (0.083 to 0.121) | 0.166 (0.135 to 0.196) | 0.833 (0.812 to 0.854) | 0.749 (0.723 to 0.775) | 0.795 (0.772 to 0.817) | 0.086 (0.062 to 0.109) |
+| card testing | 0.147 (0.127 to 0.166) | 0.242 (0.207 to 0.276) | 0.757 (0.731 to 0.782) | 0.738 (0.712 to 0.764) | 0.747 (0.723 to 0.771) | 0.144 (0.113 to 0.175) |
+| template operator | 0.205 (0.161 to 0.249) | 0.286 (0.229 to 0.344) | 0.172 (0.147 to 0.198) | 0.322 (0.280 to 0.364) | 0.321 (0.286 to 0.357) | 0.201 (0.169 to 0.232) |
+
+### Question 2: does the model beat random with relatives hidden? (verdict)
+
+Here the model's recall is for a type it never trained on. **Random** is the share that 200 random
+picks would catch. A type counts as better only if the whole interval of recall minus random is
+above 0. The last column ranks only that type and ordinary accounts, so no other abuse can take
+the flags. In that shorter queue 200 random picks would catch about 0.11 of each type.
+
+| type | model's recall | random | recall minus random | verdict | recall with only ordinary competitors (no verdict) |
+|---|---|---|---|---|---|
+| account takeover | 0.051 (0.041 to 0.061) | 0.104 | -0.053 (-0.063 to -0.043) | not shown to be better | 0.099 (0.082 to 0.116) |
+| review ring | 0.109 (0.079 to 0.138) | 0.104 | 0.005 (-0.024 to 0.034) | not shown to be better | 0.288 (0.239 to 0.337) |
+| promo abuse | 0.126 (0.108 to 0.145) | 0.104 | 0.023 (0.004 to 0.042) | better than random | 0.176 (0.153 to 0.200) |
+| scraping | 0.102 (0.083 to 0.121) | 0.104 | -0.002 (-0.021 to 0.017) | not shown to be better | 0.166 (0.135 to 0.196) |
+| card testing | 0.147 (0.127 to 0.166) | 0.104 | 0.043 (0.024 to 0.062) | better than random | 0.242 (0.207 to 0.276) |
+| template operator | 0.205 (0.161 to 0.249) | 0.104 | 0.101 (0.057 to 0.145) | better than random | 0.286 (0.229 to 0.344) |
+
+The declaration wrote down five expectations from development runs on standard data: card testing
+and template operator better than random. Account takeover, scraping and review ring were expected
+not to be. All five held. Promo abuse was left open, and it came out better than random.
+
+### With half and twice as many odd accounts (no verdict)
+
+The same 40 seeds were run again with every habit share halved, then doubled. The highest score
+went to the rules with half as many and to the sum of squared z-scores with twice as many.
+
+| method | half as many odd accounts | main run | twice as many |
+|---|---|---|---|
+| rules | 0.675 (0.659 to 0.690) | 0.548 (0.538 to 0.558) | 0.403 (0.395 to 0.410) |
+| IsolationForest | 0.545 (0.532 to 0.558) | 0.499 (0.487 to 0.510) | 0.425 (0.414 to 0.436) |
+| squared z-scores | 0.564 (0.551 to 0.577) | 0.532 (0.522 to 0.542) | 0.465 (0.455 to 0.474) |
+| more model flags | 0.154 (0.143 to 0.165) | 0.138 (0.127 to 0.150) | 0.121 (0.112 to 0.131) |
+| random picks | 0.099 (0.097 to 0.101) | 0.102 (0.100 to 0.103) | 0.102 (0.100 to 0.103) |
+
+Half as many, by type:
+
+| type | model's recall | recall with only ordinary competitors | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags |
+|---|---|---|---|---|---|---|
+| account takeover | 0.050 (0.036 to 0.064) | 0.117 (0.089 to 0.145) | 0.919 (0.902 to 0.935) | 0.854 (0.835 to 0.872) | 0.888 (0.867 to 0.909) | 0.098 (0.075 to 0.120) |
+| review ring | 0.154 (0.118 to 0.191) | 0.391 (0.339 to 0.442) | 0.402 (0.369 to 0.435) | 0.169 (0.140 to 0.197) | 0.091 (0.071 to 0.111) | 0.305 (0.266 to 0.344) |
+| promo abuse | 0.119 (0.101 to 0.138) | 0.175 (0.156 to 0.194) | 0.720 (0.697 to 0.744) | 0.373 (0.349 to 0.397) | 0.521 (0.498 to 0.543) | 0.100 (0.082 to 0.118) |
+| scraping | 0.104 (0.081 to 0.127) | 0.150 (0.118 to 0.183) | 0.845 (0.820 to 0.870) | 0.807 (0.781 to 0.833) | 0.833 (0.807 to 0.860) | 0.054 (0.032 to 0.076) |
+| card testing | 0.149 (0.119 to 0.179) | 0.251 (0.200 to 0.303) | 0.758 (0.728 to 0.788) | 0.753 (0.723 to 0.783) | 0.753 (0.721 to 0.785) | 0.154 (0.114 to 0.195) |
+| template operator | 0.304 (0.241 to 0.368) | 0.408 (0.337 to 0.479) | 0.404 (0.349 to 0.458) | 0.316 (0.273 to 0.358) | 0.298 (0.255 to 0.341) | 0.212 (0.179 to 0.245) |
+
+Twice as many, by type:
+
+| type | model's recall | recall with only ordinary competitors | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags |
+|---|---|---|---|---|---|---|
+| account takeover | 0.056 (0.041 to 0.072) | 0.112 (0.085 to 0.139) | 0.492 (0.465 to 0.518) | 0.703 (0.681 to 0.725) | 0.727 (0.707 to 0.747) | 0.082 (0.062 to 0.101) |
+| review ring | 0.103 (0.079 to 0.127) | 0.251 (0.216 to 0.286) | 0.114 (0.100 to 0.129) | 0.122 (0.102 to 0.142) | 0.087 (0.071 to 0.103) | 0.205 (0.178 to 0.231) |
+| promo abuse | 0.136 (0.119 to 0.152) | 0.182 (0.164 to 0.199) | 0.122 (0.104 to 0.140) | 0.165 (0.149 to 0.180) | 0.264 (0.242 to 0.286) | 0.078 (0.066 to 0.091) |
+| scraping | 0.131 (0.114 to 0.148) | 0.179 (0.155 to 0.204) | 0.795 (0.779 to 0.812) | 0.592 (0.564 to 0.619) | 0.664 (0.637 to 0.691) | 0.061 (0.041 to 0.081) |
+| card testing | 0.157 (0.137 to 0.177) | 0.251 (0.212 to 0.291) | 0.731 (0.703 to 0.758) | 0.679 (0.651 to 0.707) | 0.714 (0.686 to 0.742) | 0.143 (0.111 to 0.175) |
+| template operator | 0.157 (0.112 to 0.202) | 0.222 (0.172 to 0.272) | 0.162 (0.142 to 0.182) | 0.289 (0.260 to 0.319) | 0.331 (0.298 to 0.363) | 0.160 (0.138 to 0.182) |
+
+### What took the model's 200 flags (no verdict)
+
+Each row is the model with that type and its relatives hidden, except the last row. The numbers
+are mean counts of its 200 flags, rounded, with no interval saved.
+
+| model tested on | the type itself | other abuse | ordinary with a habit | ordinary without |
+|---|---|---|---|---|
+| account takeover | 2.0 | 126.0 | 45.7 | 26.4 |
+| review ring | 3.3 | 127.3 | 47.7 | 21.8 |
+| promo abuse | 5.1 | 114.2 | 43.8 | 36.9 |
+| scraping | 2.4 | 145.7 | 35.3 | 16.7 |
+| card testing | 4.8 | 118.5 | 40.4 | 36.3 |
+| template operator | 7.6 | 63.4 | 47.9 | 81.1 |
+| all six (model trained on every type) | 160.9 | none | 29.9 | 9.2 |
+
+### 100 and 400 flags (no verdict)
+
+Both steps get the same number of flags. Six-type mean of added recall:
+
+| method | 100 flags | 200 flags (main run) | 400 flags |
+|---|---|---|---|
+| rules | 0.357 (0.349 to 0.365) | 0.548 (0.538 to 0.558) | 0.612 (0.597 to 0.627) |
+| IsolationForest | 0.332 (0.322 to 0.342) | 0.499 (0.487 to 0.510) | 0.593 (0.578 to 0.607) |
+| squared z-scores | 0.395 (0.387 to 0.403) | 0.532 (0.522 to 0.542) | 0.589 (0.576 to 0.602) |
+| more model flags | 0.072 (0.063 to 0.081) | 0.138 (0.127 to 0.150) | 0.201 (0.186 to 0.216) |
+| random picks | 0.052 (0.052 to 0.052) | 0.102 (0.100 to 0.103) | 0.193 (0.189 to 0.198) |
+
+At 100 flags the sum of squared z-scores scored highest. At 400 the rules did.
+
+100 flags, by type:
+
+| type | model's recall | recall with only ordinary competitors | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags |
+|---|---|---|---|---|---|---|
+| account takeover | 0.021 (0.015 to 0.027) | 0.062 (0.052 to 0.072) | 0.416 (0.388 to 0.444) | 0.546 (0.520 to 0.572) | 0.595 (0.573 to 0.616) | 0.030 (0.020 to 0.040) |
+| review ring | 0.002 (-0.000 to 0.005) | 0.154 (0.119 to 0.188) | 0.061 (0.048 to 0.074) | 0.055 (0.037 to 0.072) | 0.035 (0.022 to 0.048) | 0.107 (0.078 to 0.136) |
+| promo abuse | 0.093 (0.079 to 0.107) | 0.133 (0.114 to 0.152) | 0.056 (0.045 to 0.067) | 0.081 (0.067 to 0.095) | 0.152 (0.132 to 0.172) | 0.033 (0.024 to 0.043) |
+| scraping | 0.041 (0.027 to 0.055) | 0.118 (0.096 to 0.140) | 0.722 (0.691 to 0.752) | 0.561 (0.530 to 0.592) | 0.687 (0.663 to 0.710) | 0.061 (0.046 to 0.076) |
+| card testing | 0.077 (0.063 to 0.090) | 0.156 (0.137 to 0.176) | 0.807 (0.783 to 0.831) | 0.600 (0.574 to 0.627) | 0.703 (0.678 to 0.727) | 0.070 (0.055 to 0.084) |
+| template operator | 0.072 (0.047 to 0.097) | 0.157 (0.121 to 0.194) | 0.081 (0.067 to 0.095) | 0.150 (0.131 to 0.168) | 0.200 (0.176 to 0.223) | 0.133 (0.106 to 0.160) |
+
+400 flags, by type:
+
+| type | model's recall | recall with only ordinary competitors | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags |
+|---|---|---|---|---|---|---|
+| account takeover | 0.131 (0.108 to 0.153) | 0.188 (0.156 to 0.221) | 0.838 (0.813 to 0.864) | 0.850 (0.826 to 0.873) | 0.857 (0.833 to 0.881) | 0.148 (0.119 to 0.178) |
+| review ring | 0.343 (0.293 to 0.392) | 0.456 (0.404 to 0.508) | 0.334 (0.302 to 0.366) | 0.364 (0.328 to 0.401) | 0.257 (0.230 to 0.285) | 0.263 (0.234 to 0.293) |
+| promo abuse | 0.214 (0.188 to 0.240) | 0.276 (0.246 to 0.305) | 0.699 (0.671 to 0.726) | 0.552 (0.526 to 0.578) | 0.641 (0.614 to 0.668) | 0.200 (0.171 to 0.228) |
+| scraping | 0.187 (0.154 to 0.221) | 0.246 (0.203 to 0.290) | 0.761 (0.728 to 0.795) | 0.753 (0.718 to 0.787) | 0.759 (0.726 to 0.793) | 0.132 (0.095 to 0.169) |
+| card testing | 0.290 (0.249 to 0.332) | 0.380 (0.325 to 0.434) | 0.641 (0.596 to 0.685) | 0.631 (0.585 to 0.676) | 0.633 (0.588 to 0.678) | 0.224 (0.195 to 0.254) |
+| template operator | 0.406 (0.342 to 0.470) | 0.478 (0.413 to 0.543) | 0.398 (0.333 to 0.464) | 0.406 (0.347 to 0.465) | 0.386 (0.333 to 0.440) | 0.238 (0.207 to 0.269) |
+
+### The model trained on every type (no verdict)
+
+Here nothing is hidden from the model, and recall counts all abusive accounts together.
+
+| run | model's recall | added: rules | added: IsolationForest | added: squared z-scores | added: more model flags | added: random picks |
+|---|---|---|---|---|---|---|
+| 100 flags | 0.496 (0.482 to 0.510) | 0.113 (0.105 to 0.121) | 0.110 (0.103 to 0.118) | 0.130 (0.122 to 0.138) | 0.305 (0.293 to 0.318) | 0.028 (0.027 to 0.028) |
+| 200 flags (main run) | 0.801 (0.791 to 0.811) | 0.062 (0.056 to 0.068) | 0.041 (0.036 to 0.045) | 0.048 (0.043 to 0.053) | 0.095 (0.088 to 0.102) | 0.023 (0.022 to 0.024) |
+| 400 flags | 0.896 (0.889 to 0.903) | 0.042 (0.037 to 0.047) | 0.035 (0.030 to 0.040) | 0.037 (0.032 to 0.041) | 0.047 (0.043 to 0.051) | 0.027 (0.025 to 0.029) |
+| 200 flags, half the odd accounts | 0.824 (0.813 to 0.834) | 0.074 (0.068 to 0.080) | 0.043 (0.039 to 0.048) | 0.052 (0.046 to 0.057) | 0.080 (0.073 to 0.087) | 0.020 (0.019 to 0.022) |
+| 200 flags, twice the odd accounts | 0.775 (0.766 to 0.783) | 0.043 (0.039 to 0.048) | 0.043 (0.037 to 0.048) | 0.047 (0.041 to 0.053) | 0.103 (0.096 to 0.110) | 0.026 (0.025 to 0.027) |
+
+### How far one measure goes on its own (no verdict)
+
+This is from check B, on development seeds 101 to 103, so it has no interval. For each type it
+shows the single measure that best separates that type from ordinary accounts, ranked in either
+direction. **PR-AUC** runs from 0 to 1 and says how well a ranking puts the type's accounts
+first. The number is the mean of the three seeds, with the lowest and highest in brackets. Where
+the seeds picked different measures, all are named.
+
+| type | standard: column | standard: PR-AUC | messy: column | messy: PR-AUC |
+|---|---|---|---|---|
+| account takeover | `max_login_fail_1h` | 1.000 (1.000 to 1.000) | `max_login_fail_1h` | 0.804 (0.771 to 0.858) |
+| review ring | `reviews_without_purchase` | 0.718 (0.709 to 0.726) | `reviews_without_purchase` | 0.337 (0.313 to 0.369) |
+| promo abuse | `n_promo_redeem` | 0.750 (0.723 to 0.763) | `n_promo_failed`, `n_promo_redeem` | 0.218 (0.215 to 0.224) |
+| scraping | `max_views_10min`, `median_gap_s` | 0.956 (0.933 to 0.967) | `events_per_session` | 0.453 (0.421 to 0.514) |
+| card testing | `n_payment_attempt`, `max_failed_payments_1h` | 0.853 (0.787 to 0.906) | `n_failed_payments`, `n_payment_attempt` | 0.880 (0.846 to 0.903) |
+| template operator | `reviews_without_purchase` | 0.751 (0.740 to 0.771) | `n_profile_update` | 0.536 (0.460 to 0.600) |
+
+| measure | what it counts for one account |
+|---|---|
+| `max_login_fail_1h` | most failed logins within an hour |
+| `n_payment_attempt` | payments tried |
+| `n_failed_payments` | payments that failed |
+| `max_failed_payments_1h` | most failed payments within an hour |
+| `n_promo_redeem` | promo codes entered |
+| `n_promo_failed` | promo codes refused |
+| `reviews_without_purchase` | reviews of things never bought |
+| `events_per_session` | actions per visit |
+| `n_profile_update` | profile changes |
+| `max_views_10min` | most views within ten minutes |
+| `median_gap_s` | typical seconds between actions |
+
+### Null control
+
+Each cell is **ROC-AUC** minus 0.5 at strength 0, for one type against ordinary accounts. ROC-AUC
+is the chance that an abusive account ranks above an ordinary one, so 0.5 is a coin toss. A miss
+is an interval that leaves out 0. These intervals are wider than 95% (each at 0.05 divided by
+30), to allow for 30 looks. Two or more misses would have voided the run. There were none.
+
+| type | model trained on every type | model with the type hidden | rules | IsolationForest | squared z-scores |
+|---|---|---|---|---|---|
+| account takeover | 0.020 (-0.005 to 0.045) | 0.012 (-0.014 to 0.037) | 0.002 (-0.014 to 0.018) | 0.009 (-0.016 to 0.034) | 0.006 (-0.017 to 0.030) |
+| review ring | 0.016 (-0.011 to 0.043) | 0.009 (-0.018 to 0.036) | -0.006 (-0.029 to 0.016) | 0.004 (-0.023 to 0.031) | -0.002 (-0.031 to 0.027) |
+| promo abuse | 0.011 (-0.010 to 0.033) | 0.006 (-0.017 to 0.028) | -0.008 (-0.022 to 0.005) | -0.012 (-0.036 to 0.011) | -0.006 (-0.029 to 0.017) |
+| scraping | 0.006 (-0.026 to 0.039) | 0.012 (-0.021 to 0.045) | 0.000 (-0.023 to 0.024) | 0.009 (-0.023 to 0.041) | 0.002 (-0.027 to 0.032) |
+| card testing | 0.006 (-0.013 to 0.025) | 0.005 (-0.020 to 0.031) | 0.004 (-0.014 to 0.023) | 0.011 (-0.017 to 0.039) | 0.011 (-0.015 to 0.037) |
+| template operator | 0.001 (-0.029 to 0.030) | -0.005 (-0.034 to 0.024) | -0.002 (-0.021 to 0.018) | 0.003 (-0.028 to 0.033) | 0.001 (-0.029 to 0.032) |

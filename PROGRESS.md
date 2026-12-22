@@ -6,13 +6,34 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 ## Resume here (2026-12-22)
 
 - **State:** stories 34 to 38 are on `main` (6122746), and CI passed.
-- **In progress:** story 40, the harder data, on `alkzoupas/story39-harder-data`. The owner approved the
-  amendment on 2026-12-22 (the last entry of `PREREGISTRATION.md`). Build the messy generator mode and its
-  check first, then the evaluation, then make the single run on seeds 9101 to 9140.
-- **After that:** the API pass fixes, then new LLM scores under their own amendment, after a one-batch
-  pilot and a token estimate. Details are in `reviews/round-2/REVIEW.md`, findings 7 to 9.
+- **Ready to merge:** stories 39 to 41, the harder data, on `alkzoupas/story39-harder-data`. The single run
+  on seeds 9101 to 9140 is done and published. Do not run it again.
+- **Next, proposed and not started:** the API pass fixes (`reviews/round-2/REVIEW.md`, findings 7 to 9), then
+  LLM scores on the harder data under their own amendment, after a one-batch pilot and a token estimate.
+  The bar to beat there is the hand-written rules.
 - **Environment:** `.venv` in the main checkout. The gitignored `results/` there is the only copy of the
   reviewer replies.
+
+## Stories 40 and 41: the harder data, built, run once and published (2026-12-22)
+
+Outcome: detectors are tested on data where ordinary accounts do odd things, hidden types have no relative in
+training, and all abuse shares one queue.
+Status: done on `alkzoupas/story39-harder-data`. Built by Sonnet 5.6 workers, reviewed by a fresh Opus 5.6
+session (`reviews/round-6/`), checked and run by the coordinator (Opus 5.6).
+
+| Criterion | Coordinator check | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Standard data unchanged | `reviews/round-5/checks/standard_digests.py` | 0 | 11 of 11 digests match | PASS |
+| Habits match the amendment | `accept40.py`, dev seeds | 0 | 0 problems | PASS |
+| The messy data passes its own check | `python -m triage_kit.eval.check_b`, once, at 29e1453 | 0 | all four checks pass, the revision is unused | PASS |
+| The evaluation matches a separate version | `accept41.py` | 0 | 1,719 values, 400 made-up verdicts, 0 differ | PASS |
+| The tests notice planted bugs | `mutants40.py`, `mutants41.py` | 0 | 22 of 22 and 33 of 33 caught | PASS |
+| Lint, types and full suite, in parts | `make lint`, `make typecheck`, `pytest` on all test files | 0 each | 170, 122, 195, 6 and 1 passed | PASS |
+| One run, from a clean tree | `python -m triage_kit.eval.harder_data` at 5789010 | 0 | 160 of 160 data sets, valid, committed unread (1bb3199) | PASS |
+| Published numbers match the saved file | `reviews/round-6/check_published.py`, `recheck_result.py` | 0 | 75 rows, 0 missing. Same verdicts | PASS |
+
+During the build a worker's test command also ran the demo test, which uses the old seeds 9001 to 9009 on
+standard data. The worker stopped it and read none of its output.
 
 ## Story 39: harder data, amendment only (2026-12-22)
 
