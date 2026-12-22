@@ -5,8 +5,9 @@ Exploratory. No LLM is called.
     python -m triage_kit.eval.harder_data                                # the one approved run
 
 The approved run uses the sealed seeds 9101 to 9140, once, from a clean tree, with a check B
-pass for this code. It writes evidence/harder_data/results.json at the end and then prints the
-answers. Until then it prints only how many data sets are done.
+pass for this code. It creates evidence/harder_data/results.json at the end, never over an
+existing file, and then prints the answers. Until then it prints only how many data sets are
+done. A failure prints the exception's type and where it was raised, never its message.
 
 Nothing here reads or writes data/. This file is not part of check B's hash.
 """
@@ -14,13 +15,18 @@ Nothing here reads or writes data/. This file is not part of check B's hash.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import platform
+import subprocess
 import sys
+import traceback
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,7 +42,12 @@ from triage_kit.detectors.features import FEATURE_NAMES, feature_table
 from triage_kit.detectors.rules import RulesDetector
 from triage_kit.eval import check_b
 from triage_kit.eval.metrics import roc_auc
-from triage_kit.eval.outlier_second_stage import git_commit, outlier_scores, tree_changes
+from triage_kit.eval.outlier_second_stage import (
+    flag_shares,
+    git_commit,
+    outlier_scores,
+    tree_changes,
+)
 from triage_kit.eval.run_eval import ROOT
 from triage_kit.eval.second_stage import STAGE1, Arr, take_top_k, two_stage
 from triage_kit.eval.splits import make_relative_free_splits, make_splits
@@ -47,8 +58,9 @@ from triage_kit.generator import (
     generate,
     sealed_seeds_allowed,
 )
+from triage_kit.generator.habits import held_habits
 from triage_kit.report import load_prereg
-from triage_kit.schema import group_events
+from triage_kit.schema import Account, Event, group_events
 
 EVAL_SEEDS = SEALED_SEEDS
 DEV_SEEDS = (101, 102, 103)
@@ -70,10 +82,16 @@ PREREG_ENTRY: dict[str, Any] = {
 EVIDENCE = ROOT / "evidence"
 PREREG = ROOT / "PREREGISTRATION.md"
 DEV_NOTE = "dev, not a result"
+TABLE_NOTE = "Each number: mean (95% interval)."
+# Check B depends on these too, but its hash leaves them out.
+UNHASHED = ("detectors/rules.py", "schema.py")
 
 # The second stages that compete, in the order that breaks an exact tie for leader.
 METHODS = ("rules:all", "iforest_mean", "squared_z", "more-stage-1")
 RANDOM = "random"
+STAGES = ("stage1", *METHODS, RANDOM)
+# Who a flag went to: each abuse type, and ordinary accounts with and without an odd habit.
+GROUPS = (*FAMILIES, "ordinary_habit", "ordinary_no_habit")
 NULL_CELLS = ("gb+sim in-family", "gb+sim relative-free", "rules:all", "iforest_mean", "squared_z")
 METHOD_NAMES = {
     "rules:all": "the hand-written rules",
@@ -145,6 +163,49 @@ def config(seed: int, s: float, habit_scale: float, n: int = N_ACCOUNTS) -> Gene
     )
 
 
+def _scorers(s1: Arr, second: Mapping[str, Arr]) -> dict[str, Arr]:
+    """Every second stage. Random is one tie block, so its expectation is exact."""
+    return {**second, "more-stage-1": s1, RANDOM: np.zeros(len(s1))}
+
+
+def flag_weights(
+    group: npt.NDArray[np.str_], s1: Arr, second: Mapping[str, Arr], k: int
+) -> dict[str, dict[str, float]]:
+    """For stage 1 and each second stage: how many of its k flags went to each of GROUPS."""
+
+    def by_group(taken: Arr) -> dict[str, float]:
+        return {g: float(np.sum(taken[group == g])) for g in GROUPS}
+
+    out: dict[str, dict[str, float]] = {}
+    for name, s2 in _scorers(s1, second).items():
+        first, then = flag_shares(s1, s2, k, k)
+        out.setdefault("stage1", by_group(first))  # the same for every second stage
+        out[name] = by_group(then)
+    return out
+
+
+def data_digest(
+    accounts: Sequence[Account], events: Sequence[Event], labels: Sequence[Mapping[str, Any]]
+) -> str:
+    """SHA-256 of a data set's records. Each kind's lines are sorted, so that the order the
+    records come in does not count."""
+
+    def rows(records: Sequence[Any], kind: type) -> list[list[Any]]:
+        names = [f.name for f in fields(kind)]
+        return [[getattr(r, n) for n in names] for r in records]
+
+    h = hashlib.sha256()
+    for name, records in (
+        ("accounts", rows(accounts, Account)),
+        ("events", rows(events, Event)),
+        ("labels", [dict(r) for r in labels]),
+    ):
+        h.update(f"{name}\0{len(records)}\0".encode())
+        for line in sorted(json.dumps(r, sort_keys=True, separators=(",", ":")) for r in records):
+            h.update(line.encode() + b"\n")
+    return h.hexdigest()
+
+
 def type_numbers(
     positive: npt.NDArray[np.bool_],
     benign: npt.NDArray[np.bool_],
@@ -155,7 +216,7 @@ def type_numbers(
     """What stage 1 and each second stage catch of the `positive` accounts when the whole queue
     is ranked, and what stage 1 alone catches when only they and the benign accounts are."""
     y = positive.astype(int)
-    scorers = {**second, "more-stage-1": s1, RANDOM: np.zeros(len(y))}  # one tie block: exact
+    scorers = _scorers(s1, second)
     ones = np.ones(len(y))
     got = {name: two_stage(y, s1, s2, ones, k) for name, s2 in scorers.items()}
     alone = positive | benign
@@ -206,7 +267,30 @@ def data_set(seed: int, s: float, habit_scale: float, n: int = N_ACCOUNTS) -> Da
     }
     family = np.array([labels[a]["family"] for a in test_ids])
     benign = family == "benign"
-    out: DataSet = {"seed": seed, "s": s, "habit_scale": habit_scale}
+    group = np.array(
+        [
+            f
+            if f != "benign"
+            else ("ordinary_habit" if held_habits(seed, a, habit_scale) else "ordinary_no_habit")
+            for a, f in zip(test_ids, family, strict=True)
+        ]
+    )
+
+    def trained(ids: Iterable[str]) -> dict[str, int]:
+        n_of = Counter(labels[a]["family"] for a in ids)
+        return {**{f: n_of[f] for f in FAMILIES}, "ordinary": n_of["benign"]}
+
+    out: DataSet = {
+        "seed": seed,
+        "s": s,
+        "habit_scale": habit_scale,
+        "data_sha256": data_digest(g.accounts, g.events, g.labels),
+        "train_counts": {
+            "all_types": trained(all_types.train_ids),
+            **{f"relative_free_{f}": trained(hidden[f].train_ids) for f in FAMILIES},
+        },
+        "test_counts": {name: int(np.sum(group == name)) for name in GROUPS},
+    }
 
     if s == NULL_S:
         auc: dict[str, dict[str, float]] = {}
@@ -225,14 +309,21 @@ def data_set(seed: int, s: float, habit_scale: float, n: int = N_ACCOUNTS) -> Da
         types[fam] = {
             "count": int(positive.sum()),
             "K": {
-                str(k): type_numbers(positive, benign, relative_free[fam], second, k)
+                str(k): {
+                    **type_numbers(positive, benign, relative_free[fam], second, k),
+                    "flags": flag_weights(group, relative_free[fam], second, k),
+                }
                 for k in BUDGETS
             },
         }
     every: dict[str, Any] = {}
     for k in BUDGETS:
         v = type_numbers(~benign, benign, in_family, second, k)
-        every[str(k)] = {"stage1_recall": v["stage1_recall"], "added": v["added"]}
+        every[str(k)] = {
+            "stage1_recall": v["stage1_recall"],
+            "added": v["added"],
+            "flags": flag_weights(group, in_family, second, k),
+        }
     return {**out, "n_test": len(test_ids), "types": types, "all_abuse": every}
 
 
@@ -350,6 +441,26 @@ def _without_verdict(sets: Sequence[DataSet], k: int) -> dict[str, Any]:
     }
 
 
+def _mean_flags(sets: Sequence[DataSet]) -> dict[str, Any]:
+    """Mean flag weights at each budget. Reported only: no verdict and no README sentence."""
+
+    def mean(cells: list[Any]) -> dict[str, Any]:
+        return {
+            stage: {g: round(math.fsum(c[stage][g] for c in cells) / len(cells), 6) for g in GROUPS}
+            for stage in STAGES
+        }
+
+    return {
+        str(k): {
+            "types": {
+                f: mean([d["types"][f]["K"][str(k)]["flags"] for d in sets]) for f in FAMILIES
+            },
+            "all_abuse": mean([d["all_abuse"][str(k)]["flags"] for d in sets]),
+        }
+        for k in BUDGETS
+    }
+
+
 def simple_measure_types(check: Mapping[str, Any]) -> list[str]:
     """Types whose best messy column in check 2, averaged over the dev seeds, is 0.80 or more."""
     seeds = check["best_column"]["messy"]
@@ -390,6 +501,7 @@ def answers(data_sets: Sequence[DataSet], check: Mapping[str, Any]) -> dict[str,
             "double_habits": _without_verdict(double, K),
             "budgets": {str(k): _without_verdict(main_sets, k) for k in BUDGETS if k != K},
             "all_abuse": main_numbers["all_abuse"],
+            "flags": _mean_flags(main_sets),
         },
         "simple_measure_types": simple_measure_types(check),
     }
@@ -481,7 +593,7 @@ def readme_text(got: Mapping[str, Any]) -> str:
     if got["simple_measure_types"]:
         types = join([TYPE_NAMES[f] for f in got["simple_measure_types"]])
         paragraphs.append(_fill("simple", types=types))
-    paragraphs.append(_table(got["table"]))
+    paragraphs += [TABLE_NOTE, _table(got["table"])]
     return "\n\n".join(paragraphs) + "\n"
 
 
@@ -499,7 +611,25 @@ class Refused(RuntimeError):
 
 
 class WorkerFailed(RuntimeError):
-    """A data set failed. The message names the exception's type and the job only."""
+    """A data set failed. The message names the exception's type and the job only; `frames`
+    says where."""
+
+    def __init__(self, message: str, frames: str) -> None:
+        super().__init__(message)
+        self.frames = frames
+
+
+class ResultExists(RuntimeError):
+    """Another run's result appeared while this one was running."""
+
+
+def _frames(e: BaseException) -> str:
+    """Where `e` was raised: file, line and function of each frame. No message, source line or
+    local value, any of which may hold a number from the data."""
+    return "".join(
+        f'  File "{f.f_code.co_filename}", line {line}, in {f.f_code.co_name}\n'
+        for f, line in traceback.walk_tb(e.__traceback__)
+    )
 
 
 def _eval_data_set(seed: int, s: float, habit_scale: float) -> DataSet:
@@ -516,7 +646,7 @@ def _guarded(fn: Callable[..., Any], job: Job) -> tuple[bool, Any]:
     try:
         return True, fn(*job)
     except BaseException as e:  # the message may hold a number from the data: drop it
-        return False, type(e).__name__
+        return False, (type(e).__name__, _frames(e))
 
 
 def run_jobs(todo: Sequence[Job], fn: Callable[..., Any], workers: int) -> list[Any]:
@@ -528,7 +658,8 @@ def run_jobs(todo: Sequence[Job], fn: Callable[..., Any], workers: int) -> list[
         ok, value = result
         if not ok:
             seed, s, h = todo[i]
-            raise WorkerFailed(f"{value} at seed {seed}, s {s}, habit scale {h}")
+            name, frames = value
+            raise WorkerFailed(f"{name} at seed {seed}, s {s}, habit scale {h}", frames)
         done[i] = value
         print(f"{len(done)} of {len(todo)} data sets done", flush=True)
 
@@ -546,7 +677,7 @@ def run_jobs(todo: Sequence[Job], fn: Callable[..., Any], workers: int) -> list[
                 try:
                     result = future.result()
                 except Exception as e:  # the process itself died
-                    result = (False, type(e).__name__)
+                    result = (False, (type(e).__name__, _frames(e)))
                 take(i, result)
         finally:
             ex.shutdown(cancel_futures=True)
@@ -569,6 +700,19 @@ def _check_b() -> dict[str, Any]:
     return check
 
 
+def changed_since(commit: str) -> list[str]:
+    """Which of UNHASHED differ between `commit` and HEAD."""
+    got = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "--name-only", "--no-renames", commit, "HEAD", "--"]
+        + [f"src/triage_kit/{name}" for name in UNHASHED],
+        capture_output=True,
+        text=True,
+    )
+    if got.returncode:
+        raise Refused("cannot compare with check B's commit")
+    return [line.removeprefix("src/triage_kit/") for line in got.stdout.splitlines()]
+
+
 def refuse_unless_allowed() -> dict[str, Any]:
     """Every guard of the approved run, before anything is generated. Returns check B's result."""
     if tree_changes():
@@ -582,6 +726,9 @@ def refuse_unless_allowed() -> dict[str, Any]:
         raise Refused("check B did not run from a clean tree")
     if check.get("code_hash") != check_b.code_hash():
         raise Refused("the code has changed since check B passed")
+    changed = changed_since(str(check.get("commit")))
+    if changed:
+        raise Refused(f"changed since check B's commit: {', '.join(changed)}")
     entry = load_prereg(PREREG).get("harder_data") or {}
     wrong = sorted(key for key, value in PREREG_ENTRY.items() if entry.get(key) != value)
     if wrong:
@@ -599,13 +746,20 @@ def _inside_evidence(path: Path) -> bool:
     )
 
 
-def _write_once(path: Path, record: Mapping[str, Any]) -> None:
+def _write(path: Path, record: Mapping[str, Any], once: bool) -> None:
+    """Whole or not at all. With `once`, creating the file fails if it already exists."""
     text = json.dumps(record, sort_keys=True, indent=1, allow_nan=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         tmp.write_text(text)
-        os.replace(tmp, path)
+        if once:
+            try:
+                os.link(tmp, path)  # unlike a rename, never replaces a file
+            except FileExistsError:
+                raise ResultExists(f"a result already exists at {path}") from None
+        else:
+            os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -637,6 +791,7 @@ def _run(path: Path, check: Mapping[str, Any], dev: bool, workers: int) -> str:
             "stage1": STAGE1,
             "workers": workers,
         },
+        "platform": {"system": platform.system(), "machine": platform.machine()},
         "check_b_code_hash": check["code_hash"],
         "started": _now(),
     }
@@ -647,7 +802,7 @@ def _run(path: Path, check: Mapping[str, Any], dev: bool, workers: int) -> str:
         record["note"] = DEV_NOTE
         text = f"{DEV_NOTE}\n{text}"
     record.update(data_sets=data_sets, answers=got, readme=text, ended=_now())
-    _write_once(path, record)
+    _write(path, record, once=not dev)
     shown = [DEV_NOTE] if dev else []
     return "\n".join([*shown, json.dumps(got, sort_keys=True, indent=1), text, f"wrote {path}"])
 
@@ -675,11 +830,15 @@ def main(argv: list[str] | None = None, workers: int = WORKERS) -> int:
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
-    except WorkerFailed as e:
-        print(f"failed: {e}. Nothing was written.", file=sys.stderr)
+    except ResultExists as e:
+        print(f"{e}. This run wrote nothing.", file=sys.stderr)
         return 1
-    except Exception as e:  # the message may hold a number from the data
-        print(f"failed: {type(e).__name__}. Nothing was written.", file=sys.stderr)
+    except WorkerFailed as e:
+        print(f"failed: {e}. Nothing was written.\n{e.frames}", end="", file=sys.stderr)
+        return 1
+    except BaseException as e:  # the message may hold a number from the data
+        name = type(e).__name__
+        print(f"failed: {name}. Nothing was written.\n{_frames(e)}", end="", file=sys.stderr)
         return 1
     print(shown)  # outside the guard above: by now the file is written
     return 0

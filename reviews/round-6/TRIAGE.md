@@ -13,6 +13,10 @@ Code reviewed: `8be04c3..03c11aa`, written by Sonnet 5.6 workers. Reviewer: a fr
 ## Checks by the coordinator
 
 - `reference41.py` is a separate version of the calculation, committed before the build was seen. `accept41.py` compares the two: 1,719 values on dev seeds, largest difference 1.1e-16, and 400 made-up results with the same verdicts.
-- `mutants41.py` plants 27 bugs in the evaluation and `mutants40.py` plants 22 in the generator and check B. The tests catch all of them. Three and two were missed at first, and each got a test.
+- `mutants41.py` plants 33 bugs in the evaluation and `mutants40.py` plants 22 in the generator and check B. The tests catch all of them. Three and two were missed at first, and each got a test.
 - `accept40.py` compares the habits with the amendment's text: 0 problems. `standard_digests.py`: 11 of 11 standard datasets unchanged.
 - The reviewer also wrote the calculation again and recomputed check B. Both matched.
+
+## After the fixes
+
+All five findings are closed. `accept41b.py` compares dev runs from before and after: 2,554 old values, 0 changed. It also checks the new flag records in 4,590 ways, with 0 bad. The full suite passed: 494 tests, in parts, with the demo. The reviewer has not read the fixes.

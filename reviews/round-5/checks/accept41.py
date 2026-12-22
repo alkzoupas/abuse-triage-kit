@@ -47,13 +47,14 @@ print(f"data sets: {n} values, largest difference {worst:.1e}, {len(bad)} differ
 rng = np.random.default_rng(1)
 check = json.load(open("evidence/harder_data/check_b.json"))
 seen, wrong = {}, 0
+FLAGS = {s: dict.fromkeys(H.GROUPS, 1.0) for s in H.STAGES}  # reported only, plays no part in a verdict
 
 
 def agree(sets, null):
     kitsets = []
     for i, (d, z) in enumerate(zip(sets, null)):
-        types = {t: {"count": 30, "K": {k: {"stage1_recall": d["k"][200][t]["stage1"], "k_share": 200 / d["N"], "solo_stage1_recall": 0.5, "added": {b: d["k"][200][t][a] for a, b in NAME.items()}} for k in ("100", "200", "400")}} for t in R.TYPES}
-        every = {k: {"stage1_recall": 0.5, "added": {b: 0.1 for b in NAME.values()}} for k in ("100", "200", "400")}
+        types = {t: {"count": 30, "K": {k: {"stage1_recall": d["k"][200][t]["stage1"], "k_share": 200 / d["N"], "solo_stage1_recall": 0.5, "flags": FLAGS, "added": {b: d["k"][200][t][a] for a, b in NAME.items()}} for k in ("100", "200", "400")}} for t in R.TYPES}
+        every = {k: {"stage1_recall": 0.5, "flags": FLAGS, "added": {b: 0.1 for b in NAME.values()}} for k in ("100", "200", "400")}
         for h in (1.0, 0.5, 2.0): kitsets.append({"seed": i, "s": 0.5, "habit_scale": h, "n_test": d["N"], "types": types, "all_abuse": every})
         kitsets.append({"seed": i, "s": 0.0, "habit_scale": 1.0, "auc": {t: {CELL[c]: v for c, v in z[t].items()} for t in R.TYPES}})
     a, b = H.answers(kitsets, check), R.answers(sets, null)

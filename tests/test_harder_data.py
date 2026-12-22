@@ -6,7 +6,11 @@ the approved run replaces the per-data-set function with made-up numbers."""
 from __future__ import annotations
 
 import json
+import os
+import platform
 import re
+import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +20,9 @@ from scipy import stats
 
 from triage_kit.detectors.features import FEATURE_NAMES
 from triage_kit.eval import harder_data as hd
-from triage_kit.eval.splits import make_relative_free_splits, make_splits
+from triage_kit.eval.splits import RELATIVES, make_relative_free_splits, make_splits
 from triage_kit.generator import FAMILIES, benign
+from triage_kit.generator.habits import held_habits
 from triage_kit.schema import group_events
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -350,6 +355,13 @@ def _check_b(*simple: str, edge: float = 0.80) -> dict[str, Any]:
     return {"best_column": {"messy": {str(s): cols for s in (101, 102, 103)}}}
 
 
+def _flags(k: int, ato: float = 0.0) -> dict[str, dict[str, float]]:
+    """Made-up flag weights: `ato` of the k on takeover, the rest on ordinary accounts."""
+    groups = [*TYPES, "ordinary_habit", "ordinary_no_habit"]
+    one = {**dict.fromkeys(groups, 0.0), "ato": ato, "ordinary_no_habit": k - ato}
+    return {stage: dict(one) for stage in ["stage1", *SECOND]}
+
+
 def _fake(
     seed: int,
     s: float,
@@ -377,11 +389,15 @@ def _fake(
                     "k_share": int(k) / 2000,
                     "added": second,
                     "solo_stage1_recall": 0.9,
+                    "flags": _flags(int(k)),
                 }
                 for k in ("100", "200", "400")
             },
         }
-    every = {k: {"stage1_recall": 0.5, "added": second} for k in ("100", "200", "400")}
+    every = {
+        k: {"stage1_recall": 0.5, "added": second, "flags": _flags(int(k))}
+        for k in ("100", "200", "400")
+    }
     return {**base, "n_test": 2000, "types": types, "all_abuse": every}
 
 
@@ -436,7 +452,7 @@ def test_the_questions_and_the_table_are_read_at_200_flags() -> None:
                 d["types"][t]["K"][k].update(
                     stage1_recall=recall, solo_stage1_recall=solo, added=second
                 )
-            d["all_abuse"][k] = {"stage1_recall": recall, "added": second}
+            d["all_abuse"][k].update(stage1_recall=recall, added=second)
     got = hd.answers(sets, _check_b())
 
     q1 = got["question1"]
@@ -605,7 +621,14 @@ def approved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[int,
 
     evidence = tmp_path / "evidence"
     (evidence / "harder_data").mkdir(parents=True)
-    check = {"passed": True, "tree_clean": True, "code_hash": hd.check_b.code_hash(), **_check_b()}
+    check = {
+        "passed": True,
+        "tree_clean": True,
+        "code_hash": hd.check_b.code_hash(),
+        "commit": "c0ffee",
+        **_check_b(),
+    }
+    monkeypatch.setattr(hd, "changed_since", lambda commit: [])
     (evidence / "harder_data" / "check_b.json").write_text(json.dumps(check))
     monkeypatch.setattr(benign, "make_world", no_world)
     monkeypatch.setattr(hd, "data_set", fake)
@@ -669,6 +692,10 @@ BROKEN: dict[str, tuple[Any, str]] = {
     "check B failed": (lambda t, mp: _edit_check(t, passed=False), "did not pass"),
     "check B unclean": (lambda t, mp: _edit_check(t, tree_clean=False), "clean tree"),
     "code changed": (lambda t, mp: _edit_check(t, code_hash="0" * 64), "changed"),
+    "rules changed": (
+        lambda t, mp: mp.setattr(hd, "changed_since", lambda c: ["detectors/rules.py"]),
+        "changed since check B's commit: detectors/rules.py",
+    ),
     "yaml seeds": (_prereg(("last: 9140}", "last: 9139}")), "eval_seeds"),
     "yaml s": (_prereg(("s: 0.5, k: 200}", "s: 0.4, k: 200}")), "disagrees on: s"),
     "yaml k": (_prereg(("s: 0.5, k: 200}", "s: 0.5, k: 50}")), "disagrees on: k"),
@@ -805,3 +832,263 @@ def test_dev_run_cannot_write_into_evidence(
     for path in paths:
         assert hd.main(["--dev", "--out", str(path)], workers=1) == 2, path
     assert approved == [] and sorted(evidence.rglob("*")) == before
+
+
+# --- what took the flags, the training and test counts, the digest -------------------------
+
+GROUPS = [*TYPES, "ordinary_habit", "ordinary_no_habit"]
+STAGES = ["stage1", *SECOND]
+
+
+def test_flag_weights_by_hand() -> None:
+    group = np.array(["ato", "scraping", "ordinary_habit", "ordinary_no_habit", "ordinary_habit"])
+    s1 = np.array([0.9, 0.5, 0.5, 0.1, 0.2])
+    rules = np.array([0.0, 0.0, 0.0, 1.0, 1.0])
+    got = hd.flag_weights(group, s1, {"rules:all": rules}, k=2)
+    assert list(got) == ["stage1", "rules:all", "more-stage-1", "random"]
+    assert all(list(v) == GROUPS for v in got.values())
+
+    def only(**some: float) -> dict[str, float]:
+        return {g: some.get(g, 0.0) for g in GROUPS}
+
+    # stage 1: the 0.9, then half of each of the two tied at 0.5
+    assert got["stage1"] == only(ato=1.0, scraping=0.5, ordinary_habit=0.5)
+    # left: scraping .5, habit .5, no habit 1, habit 1. The rules flag the last two first.
+    assert got["rules:all"] == only(ordinary_no_habit=1.0, ordinary_habit=1.0)
+    assert got["random"] == pytest.approx(
+        only(scraping=1 / 3, ordinary_habit=1.0, ordinary_no_habit=2 / 3)
+    )
+
+
+def test_flag_weights_add_up_to_k_and_match_the_saved_recalls(small: dict[str, Any]) -> None:
+    n_abuse = sum(small["types"][f]["count"] for f in TYPES)
+    for k in ("100", "200", "400"):
+        cells = [(small["types"][f]["K"][k], [f], small["types"][f]["count"]) for f in TYPES]
+        cells.append((small["all_abuse"][k], TYPES, n_abuse))
+        for cell, positive, count in cells:
+            assert list(cell["flags"]) == STAGES
+            for stage, weights in cell["flags"].items():
+                assert list(weights) == GROUPS
+                assert sum(weights.values()) == pytest.approx(int(k))
+                recall = cell["stage1_recall"] if stage == "stage1" else cell["added"][stage]
+                assert sum(weights[f] for f in positive) / count == pytest.approx(recall)
+
+
+@pytest.fixture(scope="module")
+def doubled() -> Any:
+    """Generated once: dev seed 101 with the habit shares doubled, and its habit holders."""
+    g = REAL_GENERATE(hd.config(101, 0.5, 2.0, SMALL))
+    abuse = {r["account_id"]: r["family"] for r in g.labels}
+    habit = {a for a in abuse if held_habits(101, a, 2.0)}
+    return g, abuse, habit
+
+
+def test_habit_holders_are_those_of_the_data_set_s_scale(
+    doubled: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    g, family, habit = doubled
+    data = group_events(g.accounts, g.events)
+    test = make_splits([ae.account for ae in data], {r["account_id"]: r for r in g.labels})[0]
+    ordinary = [a for a in test.test_ids if family[a] == "benign"]
+    seen: list[Any] = []
+    real = hd.flag_weights
+
+    def spy(group: Any, s1: Any, second: Any, k: int) -> Any:
+        seen.append(group)
+        return real(group, s1, second, k)
+
+    monkeypatch.setattr(hd, "flag_weights", spy)
+    monkeypatch.setattr(hd, "generate", lambda cfg: g)
+    got = hd.data_set(101, 0.5, 2.0, n=SMALL)
+    with_habit = sum(a in habit for a in ordinary)
+    assert with_habit > sum(bool(held_habits(101, a)) for a in ordinary)  # the scale matters
+    assert got["test_counts"]["ordinary_habit"] == with_habit
+    assert got["test_counts"]["ordinary_no_habit"] == len(ordinary) - with_habit
+    for fam in TYPES:
+        assert got["test_counts"][fam] == sum(family[a] == fam for a in test.test_ids)
+    queue = sorted(test.test_ids)
+    want = [
+        family[a]
+        if family[a] != "benign"
+        else ("ordinary_habit" if a in habit else "ordinary_no_habit")
+        for a in queue
+    ]
+    assert seen and all(list(group) == want for group in seen)
+
+
+@pytest.mark.parametrize("s", [0.5, 0.0])
+def test_counts_and_digest_are_saved_for_every_data_set(s: float) -> None:
+    got = hd.data_set(101, s, 1.0, n=SMALL)
+    g = REAL_GENERATE(hd.config(101, s, 1.0, SMALL))
+    assert got["data_sha256"] == hd.data_digest(g.accounts, g.events, g.labels)
+    assert list(got["test_counts"]) == GROUPS
+    train = got["train_counts"]
+    assert list(train) == ["all_types", *(f"relative_free_{f}" for f in TYPES)]
+    assert all(list(v) == [*TYPES, "ordinary"] for v in train.values())
+    assert all(v > 0 for v in train["all_types"].values())
+    for fam in TYPES:
+        counts = train[f"relative_free_{fam}"]
+        hidden = {fam, *RELATIVES[fam]}
+        assert all(counts[f] == 0 for f in hidden)
+        assert all(counts[f] == train["all_types"][f] for f in counts if f not in hidden)
+
+
+def test_digest_changes_with_any_record_and_not_with_their_order(doubled: Any) -> None:
+    g = doubled[0]
+    accounts, events, labels = list(g.accounts), list(g.events), list(g.labels)
+    first = hd.data_digest(accounts, events, labels)
+    assert re.fullmatch("[0-9a-f]{64}", first)
+    assert hd.data_digest(accounts[::-1], events[::-1], labels[::-1]) == first
+    changed = [
+        (accounts, [replace(events[0], ts=events[0].ts + 1), *events[1:]], labels),
+        (accounts, events[1:], labels),
+        ([replace(accounts[0], country="XX"), *accounts[1:]], events, labels),
+        (accounts, events, [{**labels[0], "family": "x"}, *labels[1:]]),
+    ]
+    assert len({first, *(hd.data_digest(*c) for c in changed)}) == 5
+
+
+def test_mean_flag_weights_are_reported_at_each_budget_without_a_verdict() -> None:
+    sets = _sets()
+    main_sets = [d for d in sets if d["s"] == 0.5 and d["habit_scale"] == 1.0]
+    for i, d in enumerate(main_sets):
+        d["types"]["ato"]["K"]["400"]["flags"] = _flags(400, ato=10.0 * i)
+        d["all_abuse"]["100"]["flags"] = _flags(100, ato=1.0 * i)
+    got = hd.answers(sets, _check_b())["reported"]["flags"]
+    assert list(got) == ["100", "200", "400"]
+    assert got["400"]["types"]["ato"]["stage1"] == {
+        **dict.fromkeys(GROUPS, 0.0),
+        "ato": 15.0,  # the mean of 0, 10, 20, 30
+        "ordinary_no_habit": 385.0,
+    }
+    assert got["100"]["all_abuse"]["random"]["ato"] == 1.5
+    assert got["200"]["types"]["scraping"]["rules:all"]["ordinary_no_habit"] == 200.0
+    assert set(got["200"]) == {"types", "all_abuse"}
+
+
+# --- never overwritten, a failure found without data, stale check B, the table -------------
+
+
+def test_a_run_that_finds_a_result_at_the_end_leaves_it_and_prints_no_number(
+    approved: list[Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def other_run_finishes(seed: int, s: float, scale: float) -> dict[str, Any]:
+        if (seed, s) == (9140, 0.0):
+            _out(tmp_path).write_text("the first run's file")
+        return _fake(seed, s, scale)
+
+    monkeypatch.setattr(hd, "data_set", other_run_finishes)
+    assert hd.main([], workers=1) == 1
+    out, err = capsys.readouterr()
+    assert _out(tmp_path).read_text() == "the first run's file"
+    assert "a result already exists" in err
+    assert "leader" not in out + err and "Harder data" not in out + err
+    assert not list(_out(tmp_path).parent.glob("*.tmp"))
+
+
+def test_the_result_is_linked_from_a_file_named_after_the_process(
+    approved: list[Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    linked: list[tuple[str, str]] = []
+    real = os.link
+
+    def spy(a: Any, b: Any) -> None:
+        linked.append((Path(a).name, Path(b).name))
+        real(a, b)
+
+    monkeypatch.setattr(os, "link", spy)
+    assert hd.main([], workers=1) == 0
+    assert linked == [(f"results.json.{os.getpid()}.tmp", "results.json")]
+
+
+SECRET = "0.987654"
+
+
+def _raise_with_a_secret() -> None:
+    hidden_value = float(SECRET)
+    raise ValueError(f"recall was {hidden_value}")
+
+
+def _secret_pool_fn(seed: int, s: float, scale: float) -> int:
+    _raise_with_a_secret()
+    return 0
+
+
+def _check_trace(text: str, function: str) -> None:
+    assert re.search(rf'File "[^"]*test_harder_data\.py", line \d+, in {function}\n', text)
+    assert re.search(r'File "[^"]*harder_data\.py", line \d+, in ', text)
+    assert SECRET not in text and "recall was" not in text  # no message, no source line
+    assert "hidden_value" not in text and "raise " not in text
+
+
+@pytest.mark.parametrize("where", ["worker", "late"])
+def test_a_failure_prints_its_frames_and_nothing_of_the_data(
+    where: str,
+    approved: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def boom(*a: Any) -> Any:
+        _raise_with_a_secret()
+
+    monkeypatch.setattr(hd, "data_set" if where == "worker" else "answers", boom)
+    assert hd.main([], workers=1) == 1
+    err = capsys.readouterr().err
+    assert "failed: ValueError" in err and "Nothing was written." in err
+    _check_trace(err, "_raise_with_a_secret")
+
+
+def test_a_failure_in_a_parallel_worker_carries_its_frames() -> None:
+    with pytest.raises(hd.WorkerFailed) as e:
+        hd.run_jobs([(1, 0.5, 1.0)], _secret_pool_fn, 2)
+    _check_trace(e.value.frames, "_raise_with_a_secret")
+    assert SECRET not in str(e.value)
+
+
+def _git(repo: Path, *args: str) -> str:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    return subprocess.run(
+        ["git", "-C", str(repo), *who, *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize(
+    "path,named",
+    [
+        ("src/triage_kit/detectors/rules.py", True),
+        ("src/triage_kit/schema.py", True),
+        ("src/triage_kit/eval/splits.py", False),
+    ],
+)
+def test_a_change_to_rules_or_schema_since_check_b_is_seen(
+    path: str, named: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("detectors/rules.py", "schema.py", "eval/splits.py"):
+        f = tmp_path / "src" / "triage_kit" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("a\n")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "check B ran here")
+    then = _git(tmp_path, "rev-parse", "HEAD")
+    monkeypatch.setattr(hd, "ROOT", tmp_path)
+    assert hd.changed_since(then) == []
+    (tmp_path / path).write_text("b\n")
+    _git(tmp_path, "commit", "-qam", "later")
+    assert hd.changed_since(then) == ([path.removeprefix("src/triage_kit/")] if named else [])
+    with pytest.raises(hd.Refused, match="cannot compare"):
+        hd.changed_since("0" * 40)
+
+
+def test_the_table_says_what_its_numbers_are() -> None:
+    text = hd.readme_text(hd.answers(_sets(), _check_b()))
+    assert "\n\nEach number: mean (95% interval).\n\n| type |" in text
+
+
+def test_the_platform_is_saved(approved: list[Any], tmp_path: Path) -> None:
+    assert hd.main([], workers=1) == 0
+    saved = json.loads(_out(tmp_path).read_text())["platform"]
+    assert saved == {"system": platform.system(), "machine": platform.machine()}
