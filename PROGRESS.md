@@ -5,14 +5,29 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 
 ## Resume here (2026-12-22)
 
-- **State:** stories 34 to 38 are on `main` (6122746), and CI passed.
-- **Ready to merge:** stories 39 to 41, the harder data, on `alkzoupas/story39-harder-data`. The single run
-  on seeds 9101 to 9140 is done and published. Do not run it again.
-- **Next, proposed and not started:** the API pass fixes (`reviews/round-2/REVIEW.md`, findings 7 to 9), then
-  LLM scores on the harder data under their own amendment, after a one-batch pilot and a token estimate.
-  The bar to beat there is the hand-written rules.
+- **State:** stories 34 to 41 are on `main` (56021e8). The harder-data run on seeds 9101 to 9140 is done and
+  published. Do not run it again.
+- **In progress:** story 42, the API pass, on `alkzoupas/story42-api-pass`. No API call is made in this story.
+- **After that, proposed and not started:** LLM scores on the harder data under their own amendment, after a
+  small pilot and a token estimate. The bar to beat there is the hand-written rules.
 - **Environment:** `.venv` in the main checkout. The gitignored `results/` there is the only copy of the
   reviewer replies.
+
+## Story 42: an API pass that is safe to spend money on (2026-12-22)
+
+Outcome: a paid pass keeps every reply it paid for, can use the prompt behind the headline table, and never
+turns a failed reply into a score.
+Status: in progress on `alkzoupas/story42-api-pass`. Findings 7, 8 and 9 of `reviews/round-2/REVIEW.md`, and one
+found while planning: with refusal fallbacks on, another model can answer, and its score was recorded under the
+requested model.
+
+Acceptance criteria:
+1. A pass killed at any point and started again asks for no account whose reply was saved.
+2. `--prompt-version v2` works, and `second_stage` can read an API bundle.
+3. A refused, cut-off, malformed or failed reply gets no score. It is counted, and it ranks last in a queue.
+4. The bundle says which model answered, and how many replies came from a fallback model.
+5. A resumed pass with other settings or other data is refused before any call.
+6. The published numbers and the saved subagent path are unchanged.
 
 ## Stories 40 and 41: the harder data, built, run once and published (2026-12-22)
 
