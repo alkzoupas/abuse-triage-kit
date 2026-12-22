@@ -13,7 +13,8 @@ This is a retrospective calculation on fixed scores. The reviewer scored every t
 once, in mixed batches, before any stage-1 filtering; the same score per account is reused in
 every cell and stage 1's flags are removed afterwards, in the ranking. That equals a reviewer
 that is only shown stage 1's survivors only if a score does not depend on the other accounts
-in its batch, which was not tested. It does not measure reduced reviewer work or a deployed
+in its batch. This calculation does not test that; `batch_check` did later, for the accounts
+that decide the held-out results. It does not measure reduced reviewer work or a deployed
 routed review.
 
 Intervals resample accounts and hold every score fixed: they are conditional on this split,

@@ -228,6 +228,13 @@ def test_report_describes_a_retrospective_calculation_on_full_test_scores() -> N
     assert "does not measure" in page  # reduced reviewer work / a routed deployment
 
 
+def test_report_points_to_the_later_batch_check() -> None:
+    # story 23 tested what this calculation assumes, for the accounts that decide the results
+    page = _report_page()
+    assert "A later check (PREREGISTRATION.md, AMENDMENTS, 2026-11-12)" in page
+    assert "Accounts outside that pool were not rescored" in page
+
+
 def test_report_says_what_the_intervals_are_conditional_on() -> None:
     # finding 2: the bootstrap resamples accounts and holds the reviewer's scores fixed
     page = _report_page()

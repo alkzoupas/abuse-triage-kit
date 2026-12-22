@@ -3,6 +3,29 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Resume here (2026-12-22)
+
+- **State:** stories 34 to 37 are on `main` (37c3691), and CI passed. Story 38 is on
+  `alkzoupas/story38-readme-notes`, for the owner to merge.
+- **Next, proposed to the owner and not started:** harder data (folds that hide shared giveaways, messier
+  benign accounts, one mixed queue), which needs an amendment. Then the API pass fixes. Then a second
+  eval seed with new LLM scores, after a one-batch pilot and a token estimate. Details are in
+  `reviews/round-2/REVIEW.md`, findings 3 and 5 to 9.
+- **Environment:** `.venv` in the main checkout. The gitignored `results/` there is the only copy of the
+  reviewer replies.
+
+## Story 38: scraping caution and stale text (2026-12-22)
+
+Outcome: the README says that the 73% for scraping is unusual, and no text says that batch independence
+or the paired comparison is still to do.
+Status: done on `alkzoupas/story38-readme-notes`.
+
+| Criterion | Command | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| The report points to the later batch check | `pytest tests/test_second_stage.py`, seen failing first | 1, then 0 in the full suite | `1 failed, 16 passed` before the change | PASS |
+| The three-seed table matches the saved runs | a script against `results/seed900{1,2,3}_s0.50_n5000/metrics.json` | 0 | 6 rows, 0 bad | PASS |
+| Lint, types and full suite, in parts | `make lint`, `make typecheck`, `pytest` on all test files | 0 each | 6, 63, 97, 75 and 1 passed | PASS |
+
 ## Story 34: failed logins no longer hide a takeover (2026-12-22)
 
 Outcome: the takeover feature and the oracle recognise a login from a new device when failed
@@ -414,7 +437,7 @@ The dated amendment must be reviewed and committed before computing new paired i
   account per call, real token counts) would test H6 properly and give a cost; it needs an
   ANTHROPIC_API_KEY in the environment's settings. Until then there is no cost figure.
 
-## Resume here (2026-11-13)
+## Resume notes of 2026-11-13 (superseded by the top of this file)
 - **State:** stories 1 to 25 are done. Stories 23 and 24 are merged in `origin/main` (PR #7);
   story 25 is on `claude/story25-public-tidy`.
 - **Paused:** the project is on hold from November 2026 and may resume later.

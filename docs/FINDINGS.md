@@ -129,6 +129,9 @@ below). Synthetic data only.
   added recall is the share of the family's test accounts it catches. Held out, `llm:v2` adds
   0.879 for account takeover (stage 1 alone 0.119), 0.718 card testing (0.231), 0.263 review ring
   (0.526), 0.231 scraping (0.731), 0.120 promo abuse (0.780) and 0.118 template operator (0.765).
+  *Note (2026-12-22):* stage 1's 0.731 on scraping is unusual. On the replication seeds, held-out
+  `gb+sim` recall at 50 on scraping was 0.273 (seed 9002, 22 accounts) and 0.038 (seed 9003, 26
+  accounts). The LLM was not run on those seeds.
   Precision of those 50 flags, held out: 0.738 account takeover, 0.560 card testing, 0.120
   scraping, 0.120 promo abuse, 0.100 review ring, 0.080 template operator. So on four of the six
   families the gain is 4 to 6 real accounts per 50 flags. Each cell is one synthetic family plus

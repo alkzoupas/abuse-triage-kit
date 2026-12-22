@@ -81,8 +81,23 @@ This table and the bullets below it come from commit 889d349 or earlier. Later c
 takeover feature that the model and the rules use, so rerunning the commands gives somewhat
 different numbers.
 
+**The 73% for scraping is unusual.** On the two replication seeds the model caught 27% and 4% of
+unseen scraping. So scraping can be a third blind spot, and this caution also applies to the
+second table below. The LLM has only been run on seed 9001. This is what the model's top 50 caught
+of types it never trained on, in the runs before the takeover fix:
+
+| abuse type | seed 9001 | seed 9002 | seed 9003 |
+|---|---|---|---|
+| account takeover | 12% | 8% | 4% |
+| card testing | 23% | 20% | 28% |
+| fake-review ring | 53% | 78% | 59% |
+| scraping | 73% | 27% | 4% |
+| promo abuse | 78% | 82% | 71% |
+| template operator | 76% | 73% | 88% |
+
 - **The LLM helps most where the model is blind.** The reviewer is Claude Opus with a prompt
-  that names no abuse type. On the two types the model misses, it recovers most of the rest.
+  that names no abuse type. On the two types the model misses on seed 9001, it recovers most of
+  the rest.
 - **Hand-written rules do about as well there.** The rules were written knowing what was
   planted, so they stand for the rules a team would write once it understood the attack.
   Claude wrote the data generator and also acted as the reviewer, so the LLM may have had that
@@ -155,7 +170,8 @@ second vendor reviewed the second-stage write-up ([reviews/round-1](reviews/roun
 outlier comparison was reviewed only by Claude models ([round 3](reviews/round-3/),
 [round 4](reviews/round-4/)).
 
-Status: paused in November 2026. Open next steps are an API pass with real token counts, for
+Status: paused in November 2026. The takeover fix and the outlier comparison were added in
+December 2026. Open next steps are an API pass with real token counts, for
 a cost figure, and a second eval seed.
 
 ## How to read the report
@@ -184,8 +200,9 @@ The accepted [`paired_bootstrap` API](src/triage_kit/eval/metrics.py) computes t
 AP or ROC-AUC minus the second's, with a percentile interval from shared stratified cluster
 draws. AP uses plain draws. ROC-AUC uses the existing continuity correction. These intervals
 condition on aligned, fixed scores and exclude training or scoring uncertainty. This is a
-different comparison from overlap of separate intervals. It has not been applied to the
-published results. The original detector winner calls and all published numbers remain unchanged.
+different comparison from overlap of separate intervals. It has been applied once, to saved
+seed 9001 scores: [docs/PAIRED-ANALYSIS-RESULTS.md](docs/PAIRED-ANALYSIS-RESULTS.md). The original
+detector winner calls and all published numbers remain unchanged.
 
 ## Plugging in a real LLM
 
