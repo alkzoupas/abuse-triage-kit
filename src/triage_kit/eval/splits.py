@@ -36,6 +36,17 @@ HELDOUT_FOLDS: tuple[tuple[str, str], ...] = (
 )
 TRAIN_FRACTION = 0.6
 
+# Types that share a marker (PREREGISTRATION.md, "harder data", section C). Training for a
+# type drops the type and these.
+RELATIVES: dict[str, tuple[str, ...]] = {
+    "ato": ("template_operator",),
+    "review_ring": ("template_operator",),
+    "promo_abuse": ("template_operator", "card_testing"),
+    "scraping": (),
+    "card_testing": ("promo_abuse",),
+    "template_operator": ("ato", "review_ring", "promo_abuse"),
+}
+
 
 class LeakageError(AssertionError):
     pass
@@ -102,9 +113,52 @@ def make_splits(
     return out
 
 
+def make_relative_free_splits(
+    accounts: Sequence[Account], labels: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Split]:
+    """One split per type: the in_family train accounts without that type and its relatives,
+    and the same test accounts."""
+    train, test, excluded = _partition(accounts, labels)
+    out: dict[str, Split] = {}
+    for family in FAMILIES:
+        hidden = {family, *RELATIVES[family]}
+        split = Split(
+            f"relative_free_{family}",
+            frozenset(a for a in train if labels[a]["family"] not in hidden),
+            frozenset(test),
+            tuple(f for f in FAMILIES if f not in hidden),
+            (family,),
+            frozenset(excluded),
+        )
+        assert_relative_free(split, family, labels)
+        out[family] = split
+    return out
+
+
+def assert_relative_free(
+    split: Split, family: str, labels: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Raise LeakageError if the type or a relative of it is in training, or any account or
+    group is on both sides."""
+    trained = {labels[a]["family"] for a in split.train_ids}
+    bad = trained & {family, *RELATIVES[family]}
+    if bad:  # first: the more telling message, when a moved group member breaks both
+        raise LeakageError(f"{split.name}: trains on {', '.join(sorted(bad))}")
+    _assert_sides_apart(split, labels)
+
+
 def assert_split_ok(split: Split, labels: Mapping[str, Mapping[str, Any]]) -> None:
     """Raise LeakageError if any account or group is on both sides, or a held-out
     family appears in training."""
+    _assert_sides_apart(split, labels)
+    if split.name != "in_family":
+        trained = {labels[a]["family"] for a in split.train_ids}
+        bad = trained & set(split.test_families)
+        if bad:
+            raise LeakageError(f"{split.name}: trains on held-out families {sorted(bad)}")
+
+
+def _assert_sides_apart(split: Split, labels: Mapping[str, Mapping[str, Any]]) -> None:
     both = split.train_ids & split.test_ids
     if both:
         raise LeakageError(f"{split.name}: {len(both)} accounts in both train and test")
@@ -114,11 +168,6 @@ def assert_split_ok(split: Split, labels: Mapping[str, Mapping[str, Any]]) -> No
         raise LeakageError(
             f"{split.name}: groups straddle train/test: {sorted(tr_groups & te_groups)[:3]}"
         )
-    if split.name != "in_family":
-        trained = {labels[a]["family"] for a in split.train_ids}
-        bad = trained & set(split.test_families)
-        if bad:
-            raise LeakageError(f"{split.name}: trains on held-out families {sorted(bad)}")
 
 
 def cell_ids(split: Split, family: str, labels: Mapping[str, Mapping[str, Any]]) -> list[str]:

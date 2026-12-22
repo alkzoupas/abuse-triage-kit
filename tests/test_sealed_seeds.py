@@ -76,7 +76,11 @@ def test_the_context_manager_opens_the_seeds_and_closes_them_again() -> None:
         generate(GeneratorConfig(seed=9101))
 
 
-def test_nothing_in_the_package_opens_the_seeds() -> None:
-    src = Path(__file__).resolve().parents[1] / "src"
+def test_only_the_approved_run_opens_the_seeds() -> None:
+    src = Path(__file__).resolve().parents[1] / "src" / "triage_kit"
     users = [p for p in src.rglob("*.py") if "sealed_seeds_allowed(" in p.read_text()]
-    assert [p.name for p in users] == ["__init__.py"]  # its definition only
+    # the definition, and the one module that holds the approved run
+    assert sorted(p.relative_to(src).as_posix() for p in users) == [
+        "eval/harder_data.py",
+        "generator/__init__.py",
+    ]

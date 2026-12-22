@@ -1,10 +1,15 @@
+from dataclasses import replace
+
 import pytest
 
 from tests.conftest import Dataset
 from triage_kit.eval.splits import (
     HELDOUT_FOLDS,
+    RELATIVES,
     LeakageError,
+    assert_relative_free,
     assert_split_ok,
+    make_relative_free_splits,
     make_splits,
     unit_of,
     unit_times,
@@ -109,3 +114,75 @@ def test_strict_time_split_at_account_level_and_age_parity_at_null(dev_s0: Datas
         assert abs(grp - ben) < 4 * 86400, fam  # within 4 days on average
     assert s.excluded_ids and not (s.excluded_ids & (s.train_ids | s.test_ids))
     assert all(labels[a]["group_id"] for a in s.excluded_ids)
+
+
+# Relative-free folds (PREREGISTRATION.md, "harder data", section C). A literal copy of the
+# entry's table, so that a change to RELATIVES has to change it here too.
+ENTRY_RELATIVES = {
+    "ato": {"template_operator"},
+    "review_ring": {"template_operator"},
+    "promo_abuse": {"template_operator", "card_testing"},
+    "scraping": set(),
+    "card_testing": {"promo_abuse"},
+    "template_operator": {"ato", "review_ring", "promo_abuse"},
+}
+
+
+def _folds(d: Dataset):  # type: ignore[no-untyped-def]
+    labels = {r["account_id"]: r for r in d.labels}
+    return make_relative_free_splits([ae.account for ae in d.data], labels), labels
+
+
+def test_relatives_match_the_entry_table() -> None:
+    assert {f: set(r) for f, r in RELATIVES.items()} == ENTRY_RELATIVES
+
+
+@pytest.mark.parametrize("family", sorted(ENTRY_RELATIVES))
+def test_relative_free_fold_drops_the_type_and_its_relatives(dev_s1: Dataset, family: str) -> None:
+    folds, labels = _folds(dev_s1)
+    base = _splits(dev_s1)[0]
+    sp = folds[family]
+    hidden = ENTRY_RELATIVES[family] | {family}
+    assert sp.train_ids == {a for a in base.train_ids if labels[a]["family"] not in hidden}
+    assert sp.test_ids == base.test_ids
+    assert {labels[a]["family"] for a in sp.train_ids} == {"benign", *FAMILIES} - hidden
+    assert_relative_free(sp, family, labels)
+
+
+def _plant(sp, account: str):  # type: ignore[no-untyped-def]
+    return replace(sp, train_ids=sp.train_ids | {account}, test_ids=sp.test_ids - {account})
+
+
+@pytest.mark.parametrize(
+    "family,hidden",
+    [(f, h) for f, rel in sorted(ENTRY_RELATIVES.items()) for h in sorted(rel | {f})],
+)
+def test_a_planted_relative_or_the_type_itself_is_caught(
+    dev_s1: Dataset, family: str, hidden: str
+) -> None:
+    folds, labels = _folds(dev_s1)
+    sp = folds[family]
+    victim = min(a for a in sp.test_ids if labels[a]["family"] == hidden)
+    with pytest.raises(LeakageError, match=hidden):
+        assert_relative_free(_plant(sp, victim), family, labels)
+
+
+@pytest.mark.parametrize("family", sorted(ENTRY_RELATIVES))
+def test_an_account_on_both_sides_is_caught(dev_s1: Dataset, family: str) -> None:
+    folds, labels = _folds(dev_s1)
+    sp = folds[family]
+    victim = min(a for a in sp.test_ids if labels[a]["family"] == "benign")
+    bad = replace(sp, train_ids=sp.train_ids | {victim})
+    with pytest.raises(LeakageError, match="both train and test"):
+        assert_relative_free(bad, family, labels)
+
+
+@pytest.mark.parametrize("family", sorted(ENTRY_RELATIVES))
+def test_a_group_on_both_sides_is_caught(dev_s1: Dataset, family: str) -> None:
+    folds, labels = _folds(dev_s1)
+    sp = folds[family]
+    # two benign test accounts, given one made-up group, one of them moved to train
+    a, b = sorted(x for x in sp.test_ids if labels[x]["family"] == "benign")[:2]
+    grouped = {**labels, **{x: {**labels[x], "group_id": "planted"} for x in (a, b)}}
+    with pytest.raises(LeakageError, match="groups straddle"):
+        assert_relative_free(_plant(sp, a), family, grouped)
