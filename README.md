@@ -53,6 +53,7 @@ rebuilt from seeds; the same seed gives byte-identical data and metrics.
 | Second v3 confirmation, 20,000 accounts per seed (~40 min) | `make confirm-large` |
 | LLM pass without an API key: Claude Code subagents as the reviewer (exploratory) | `python -m triage_kit.eval.subagent_pass prepare` / `collect` |
 | Second-stage recall: what the LLM adds after `gb+sim` flags its top 50 (exploratory) | `python -m triage_kit.eval.second_stage --seed 9001` |
+| Two free outlier scores in that second stage (exploratory, dev seed shown) | `python -m triage_kit.eval.outlier_second_stage --seed 101` |
 | Report | `src/triage_kit/report.py` |
 | Bring your own events | [docs/byo-events.md](docs/byo-events.md), `python -m triage_kit.byo` |
 
@@ -83,8 +84,9 @@ different numbers.
 - **The LLM helps most where the model is blind.** The reviewer is Claude Opus with a prompt
   that names no abuse type. On the two types the model misses, it recovers most of the rest.
 - **Hand-written rules do about as well there.** The rules were written knowing what was
-  planted, so they stand for the rules a team would write once it understood the attack. The
-  LLM gets there without that knowledge.
+  planted, so they stand for the rules a team would write once it understood the attack.
+  Claude wrote the data generator and also acted as the reviewer, so the LLM may have had that
+  knowledge too.
 - **Where the model trained on the type, the LLM adds little.** Nothing on account takeover,
   card testing and scraping, which the model already catches at 95 to 100%; 12 to 16% on the
   other three.
@@ -92,20 +94,66 @@ different numbers.
   Rescoring the 188 deciding accounts among different batch-mates moved individual scores but
   barely moved the catches (88% became 86%, 72% stayed 72%).
 
+After these results we fixed a bug in one input to the model and reran the model (commit
+88a4ba1). The model flags 50 accounts first. In a second step, 50 extra flags go to accounts it
+had not flagged. We compared the LLM there with two free methods that score how unusual an
+account is and use no labels. Each got the same 50 extra flags. One is IsolationForest. The
+other, a sum of squared z-scores, adds up how far an account sits from the average on each
+measure. Every new number here is for a type of abuse the model never trained on.
+
+Commit 88a4ba1
+
+| abuse type | model's top 50 | LLM's next 50 add | IsolationForest's next 50 add | squared z-scores' next 50 add | rules' next 50 add |
+|---|---|---|---|---|---|
+| account takeover | 12% | 88% | 50% | 67% | 86% |
+| card testing | 23% | 72% | 59% | 69% | 72% |
+| fake-review ring | 53% | 26% | 0% | 0% | 3% |
+| scraping | 73% | 23% | 23% | 23% | 23% |
+| promo abuse | 78% | 12% | 0% | 0% | 6% |
+| template operator | 76% | 12% | 0% | 12% | 0% |
+
+The LLM's saved scores were reused. The rules use the fixed input too, so their account takeover
+figure differs from the first table.
+
+With 50 extra flags each, the LLM caught more account takeover than IsolationForest and than the
+sum of squared z-scores.
+
+For account takeover, the LLM missed fewer than 4 of the accounts that reached this step. So this
+test could hardly have shown an outlier score ahead.
+
+With 50 extra flags each, this comparison did not show that the LLM caught more card testing than
+both IsolationForest and the sum of squared z-scores. That does not mean the methods are equal.
+
+For card testing, the LLM missed fewer than 4 of the accounts that reached this step. So this
+test could hardly have shown an outlier score ahead.
+
+| abuse type | LLM compared with | difference in points (95% interval) | only the LLM caught | only the score caught |
+|---|---|---|---|---|
+| account takeover | IsolationForest | 37.9 (22.5 to 52.8) | 16 | 0.1 |
+| account takeover | squared z-scores | 21.2 (9.0 to 33.4) | 9 | 0.1 |
+| card testing | IsolationForest | 12.8 (2.1 to 26.3) | 5 | 0 |
+| card testing | squared z-scores | 2.6 (-0.1 to 10.6) | 1 | 0 |
+
+This is one synthetic data set. The LLM's results on it were already known when we set the rule
+for this comparison.
+
 Limits: synthetic data, one eval seed, small counts per type. Claude wrote the generator and
 did the reviewing, so the planted abuse may be easy for it. Each test is one abuse type
 against benign accounts, not a mixed queue, so precision will not transfer. There is no cost
-figure. The second-stage analysis is exploratory: declared before scoring, but added after the
-original pre-registration.
+figure. Both second-stage analyses are exploratory and were added after the original
+pre-registration. The first was declared before scoring, the second after the LLM's scores were
+known.
 
 All findings, with intervals and every miss: [docs/FINDINGS.md](docs/FINDINGS.md). The scores
-behind the table: [evidence/](evidence/).
+behind the tables: [evidence/](evidence/).
 
 ## Who did what
 
 Alkis Zoupas set the questions, the pass bars and every decision; he is the "owner" in the
 notes. Claude Code wrote the code and the generator and ran the LLM reviews. A model from a
-second vendor reviewed the second-stage write-up ([reviews/round-1](reviews/round-1/)).
+second vendor reviewed the second-stage write-up ([reviews/round-1](reviews/round-1/)). The
+outlier comparison was reviewed only by Claude models ([round 3](reviews/round-3/),
+[round 4](reviews/round-4/)).
 
 Status: paused in November 2026. Open next steps are an API pass with real token counts, for
 a cost figure, and a second eval seed.

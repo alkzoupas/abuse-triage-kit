@@ -37,10 +37,29 @@ did not exist, and no second stage or outlier score had run on seed 9001 since t
 The demo test scores every detector on the eval seeds in a temporary folder, so it did so with the fixed
 feature. Nobody opened that output.
 
+## Story 37: the outlier comparison was run and published (2026-12-22)
+
+Outcome: "For one type only". The LLM is ahead of both free scores on account takeover. Card testing is
+not shown. Both were the declared expectations.
+Status: done on `alkzoupas/story34-takeover-feature`. Run once from 88a4ba1 with a clean tree. The raw
+result was committed (b0e432a) before it was read. Written up by a Sonnet 5.6 worker.
+
+| Criterion | Coordinator check | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Final code reproduces the amendment's dev table | `outlier_second_stage --seed 101`, `102`, `103` at 88a4ba1 | 0, 0, 0 | 27 values equal to three decimals | PASS |
+| One run on seed 9001 | `python -m triage_kit.eval.outlier_second_stage --seed 9001` | 0 | one file written, no repeat | PASS |
+| Published numbers and fixed sentences match | `reviews/round-4/checks/check_published_numbers.py` | 0 | 433 checks, 0 bad | PASS |
+
+Stage 1 gave the same recall and intervals as before the fix in all 12 cells. On dev seeds the fix changed
+2, 1 and 1 of 12 cells, so that is ordinary. Only the rules' held-out takeover recall moved, 0.786 to 0.857.
+
+Open for the owner: a second eval seed with new LLM scores would give card testing a firmer answer. The
+rest of the round 2 list is in `reviews/round-2/REVIEW.md`.
+
 ## Story 36: code for the outlier comparison (2026-12-22)
 
 Outcome: the comparison declared in the amendment of 2026-12-22 can be run once on seed 9001.
-Status: built by a Sonnet 5.6 worker, reviewed (`reviews/round-4/TRIAGE.md`), ready for the run.
+Status: built by a Sonnet 5.6 worker, reviewed (`reviews/round-4/TRIAGE.md`), used for the run in story 37.
 
 | Criterion | Coordinator check | Exit | Summary | Result |
 | --- | --- | --- | --- | --- |

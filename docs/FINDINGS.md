@@ -167,6 +167,152 @@ below). Synthetic data only.
   v2 none. The earlier caveats all apply (batched review, no token counts, one seed, generator
   written by a Claude model), plus one: the last batches of each prompt were read in fewer turns
   after a 2026-11-11 procedure change, with the same text, model and accounts.
+- **Outlier scores as second stages (exploratory, declared 2026-12-22): for one type only. The
+  LLM is ahead of both scores on account takeover, and card testing is not shown.** A further use
+  of seed 9001, run once from commit `88a4ba1`, after the takeover feature fix. No LLM call was
+  made. Both scores are fitted on all accounts with no labels: IsolationForest (mean of 5 random
+  states) and a sum of squared z-scores. Stage 1 and each second stage take 50 flags. Differences
+  are `llm:v2` added recall minus the score's, held out, with paired 95% intervals. Account counts
+  are expected counts, so ties can make them fractional.
+
+  | abuse type | LLM minus | difference [95% CI] | only the LLM caught | only the score caught |
+  | --- | --- | --- | --- | --- |
+  | account takeover | IsolationForest | 0.379 [0.225, 0.528] | 16 | 0.1 |
+  | account takeover | squared z | 0.212 [0.090, 0.334] | 9 | 0.1 |
+  | card testing | IsolationForest | 0.128 [0.021, 0.263] | 5 | 0 |
+  | card testing | squared z | 0.026 [-0.001, 0.106] | 1 | 0 |
+
+  Both declared expectations held: the LLM is ahead on takeover, and card testing is not shown.
+  Against the squared z-score on card testing, the lower end of the plain interval is exactly 0
+  and that of the widened one is just below. The LLM's lead there is one account. Stage 1 had no
+  tie at its budget in any cell.
+
+  Held out, added recall with 50 flags. The first column is stage 1 recall. Widened intervals are
+  not clipped, so some pass 0 or 1.
+
+  | abuse type | model's top 50 | LLM | IsolationForest | squared z | rules |
+  | --- | --- | --- | --- | --- | --- |
+  | account takeover | 0.119 [0.020, 0.218] | 0.879 [0.782, 0.964] | 0.500 [0.375, 0.649] | 0.667 [0.543, 0.791] | 0.857 [0.758, 0.956] |
+  | card testing | 0.231 [0.097, 0.365] | 0.718 [0.584, 0.852] | 0.590 [0.429, 0.724] | 0.692 [0.531, 0.826] | 0.718 [0.584, 0.852] |
+  | review ring | 0.526 [0.249, 0.888] | 0.263 [-0.025, 0.460] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.034 [-0.015, 0.128] |
+  | scraping | 0.731 [0.525, 0.937] | 0.231 [0.065, 0.437] | 0.231 [0.025, 0.396] | 0.231 [0.065, 0.437] | 0.231 [0.065, 0.437] |
+  | promo abuse | 0.780 [0.656, 0.884] | 0.120 [0.037, 0.224] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.060 [0.012, 0.119] |
+  | template operator | 0.765 [0.427, 1.000] | 0.118 [-0.025, 0.417] | 0.000 [0.000, 0.000] | 0.118 [-0.025, 0.317] | 0.000 [0.000, 0.000] |
+
+  In-family, added recall with 50 flags.
+
+  | abuse type | model's top 50 | LLM | IsolationForest | squared z | rules |
+  | --- | --- | --- | --- | --- | --- |
+  | account takeover | 1.000 [1.000, 1.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | card testing | 0.949 [0.868, 1.002] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | review ring | 0.684 [0.276, 1.066] | 0.158 [-0.069, 0.434] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.035 [-0.015, 0.123] |
+  | scraping | 0.962 [0.879, 1.003] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | promo abuse | 0.780 [0.656, 0.884] | 0.120 [0.037, 0.203] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.060 [0.017, 0.117] |
+  | template operator | 0.765 [0.459, 1.008] | 0.118 [-0.025, 0.380] | 0.000 [0.000, 0.000] | 0.118 [-0.025, 0.336] | 0.000 [0.000, 0.000] |
+
+  LLM against each score in every cell, with the overlap of their catches (50 flags). The counts
+  are accounts.
+
+  | abuse type, condition | score | LLM minus score | caught by stage 1 | both | LLM only | score only | neither |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | account takeover, held out | IsolationForest | 0.379 [0.225, 0.528] | 5 | 20.9 | 16 | 0.1 | 0 |
+  | account takeover, held out | squared z | 0.212 [0.090, 0.334] | 5 | 27.9 | 9 | 0.1 | 0 |
+  | card testing, held out | IsolationForest | 0.128 [0.021, 0.263] | 9 | 23 | 5 | 0 | 2 |
+  | card testing, held out | squared z | 0.026 [-0.001, 0.106] | 9 | 27 | 1 | 0 | 2 |
+  | review ring, held out | IsolationForest | 0.263 [-0.025, 0.460] | 10 | 0 | 5 | 0 | 4 |
+  | review ring, held out | squared z | 0.263 [-0.025, 0.460] | 10 | 0 | 5 | 0 | 4 |
+  | scraping, held out | IsolationForest | 0.000 [0.000, 0.082] | 19 | 6 | 0 | 0 | 1 |
+  | scraping, held out | squared z | 0.000 [0.000, 0.000] | 19 | 6 | 0 | 0 | 1 |
+  | promo abuse, held out | IsolationForest | 0.120 [0.037, 0.224] | 39 | 0 | 6 | 0 | 5 |
+  | promo abuse, held out | squared z | 0.120 [0.037, 0.224] | 39 | 0 | 6 | 0 | 5 |
+  | template operator, held out | IsolationForest | 0.118 [-0.025, 0.417] | 26 | 0 | 4 | 0 | 4 |
+  | template operator, held out | squared z | 0.000 [0.000, 0.139] | 26 | 4 | 0 | 0 | 4 |
+  | account takeover, in-family | IsolationForest | 0.000 [0.000, 0.000] | 42 | 0 | 0 | 0 | 0 |
+  | account takeover, in-family | squared z | 0.000 [0.000, 0.000] | 42 | 0 | 0 | 0 | 0 |
+  | card testing, in-family | IsolationForest | 0.000 [0.000, 0.000] | 37 | 0 | 0 | 0 | 2 |
+  | card testing, in-family | squared z | 0.000 [0.000, 0.000] | 37 | 0 | 0 | 0 | 2 |
+  | review ring, in-family | IsolationForest | 0.158 [-0.069, 0.434] | 13 | 0 | 3 | 0 | 3 |
+  | review ring, in-family | squared z | 0.158 [-0.069, 0.434] | 13 | 0 | 3 | 0 | 3 |
+  | scraping, in-family | IsolationForest | 0.000 [0.000, 0.000] | 25 | 0 | 0 | 0 | 1 |
+  | scraping, in-family | squared z | 0.000 [0.000, 0.000] | 25 | 0 | 0 | 0 | 1 |
+  | promo abuse, in-family | IsolationForest | 0.120 [0.037, 0.203] | 39 | 0 | 6 | 0 | 5 |
+  | promo abuse, in-family | squared z | 0.120 [0.037, 0.203] | 39 | 0 | 6 | 0 | 5 |
+  | template operator, in-family | IsolationForest | 0.118 [-0.025, 0.380] | 26 | 0 | 4 | 0 | 4 |
+  | template operator, in-family | squared z | 0.000 [0.000, 0.139] | 26 | 4 | 0 | 0 | 4 |
+
+  Each score minus `rules:all`, 50 flags.
+
+  | abuse type, condition | IsolationForest minus rules | squared z minus rules |
+  | --- | --- | --- |
+  | account takeover, held out | -0.357 [-0.506, -0.208] | -0.190 [-0.315, -0.066] |
+  | card testing, held out | -0.128 [-0.263, -0.021] | -0.026 [-0.106, 0.001] |
+  | review ring, held out | -0.034 [-0.128, 0.015] | -0.034 [-0.128, 0.015] |
+  | scraping, held out | 0.000 [-0.082, 0.000] | 0.000 [0.000, 0.000] |
+  | promo abuse, held out | -0.060 [-0.119, -0.012] | -0.060 [-0.119, -0.012] |
+  | template operator, held out | 0.000 [0.000, 0.000] | 0.118 [-0.025, 0.317] |
+  | account takeover, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | card testing, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | review ring, in-family | -0.035 [-0.123, 0.015] | -0.035 [-0.123, 0.015] |
+  | scraping, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | promo abuse, in-family | -0.060 [-0.117, -0.017] | -0.060 [-0.117, -0.017] |
+  | template operator, in-family | 0.000 [0.000, 0.000] | 0.118 [-0.025, 0.336] |
+
+  Every second stage with 100 flags, stage 1 still at 50. The differences and overlaps at 100 are
+  in the result file.
+
+  | abuse type, condition | LLM v2 | LLM v1 | IsolationForest | squared z | rules | `gb+sim` | random |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | account takeover, held out | 0.881 [0.782, 0.980] | 0.881 [0.782, 0.980] | 0.738 [0.614, 0.862] | 0.833 [0.684, 0.933] | 0.857 [0.758, 0.956] | 0.310 [0.161, 0.459] | 0.052 [0.046, 0.058] |
+  | card testing, held out | 0.718 [0.584, 0.852] | 0.718 [0.584, 0.852] | 0.718 [0.584, 0.852] | 0.718 [0.584, 0.852] | 0.718 [0.584, 0.852] | 0.077 [-0.004, 0.184] | 0.045 [0.037, 0.053] |
+  | review ring, held out | 0.297 [0.014, 0.488] | 0.222 [-0.006, 0.433] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.060 [-0.022, 0.195] | 0.105 [-0.046, 0.365] | 0.028 [0.007, 0.045] |
+  | scraping, held out | 0.231 [0.065, 0.437] | 0.231 [0.065, 0.437] | 0.231 [0.065, 0.437] | 0.231 [0.065, 0.437] | 0.231 [0.065, 0.437] | 0.192 [0.027, 0.357] | 0.016 [0.004, 0.028] |
+  | promo abuse, held out | 0.144 [0.050, 0.243] | 0.180 [0.076, 0.284] | 0.000 [0.000, 0.000] | 0.040 [-0.001, 0.102] | 0.102 [0.020, 0.204] | 0.020 [-0.001, 0.061] | 0.013 [0.007, 0.020] |
+  | template operator, held out | 0.118 [-0.025, 0.417] | 0.147 [-0.032, 0.521] | 0.000 [0.000, 0.072] | 0.118 [-0.025, 0.417] | 0.004 [0.000, 0.011] | 0.029 [-0.006, 0.104] | 0.014 [0.000, 0.034] |
+  | account takeover, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | card testing, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.001 [0.000, 0.003] | 0.000 [0.000, 0.000] | 0.003 [0.000, 0.008] |
+  | review ring, in-family | 0.158 [-0.069, 0.434] | 0.158 [-0.069, 0.434] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.057 [-0.024, 0.193] | 0.105 [-0.046, 0.346] | 0.019 [-0.004, 0.043] |
+  | scraping, in-family | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.001 [0.000, 0.003] | 0.000 [0.000, 0.000] | 0.002 [0.000, 0.007] |
+  | promo abuse, in-family | 0.145 [0.064, 0.235] | 0.180 [0.076, 0.284] | 0.000 [0.000, 0.000] | 0.040 [-0.001, 0.102] | 0.102 [0.021, 0.204] | 0.060 [-0.002, 0.122] | 0.013 [0.007, 0.020] |
+  | template operator, in-family | 0.118 [-0.025, 0.380] | 0.147 [-0.032, 0.475] | 0.000 [0.000, 0.081] | 0.118 [-0.025, 0.380] | 0.004 [0.000, 0.011] | 0.000 [0.000, 0.000] | 0.014 [0.000, 0.032] |
+
+  The five single forests, held out, 50 flags.
+
+  | random state | account takeover | card testing | review ring | scraping | promo abuse | template operator |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 0 | 0.524 [0.375, 0.648] | 0.538 [0.377, 0.699] | 0.000 [0.000, 0.000] | 0.192 [0.027, 0.398] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | 1 | 0.524 [0.399, 0.673] | 0.641 [0.453, 0.748] | 0.000 [0.000, 0.000] | 0.231 [0.025, 0.396] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | 2 | 0.452 [0.328, 0.601] | 0.590 [0.429, 0.724] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | 3 | 0.500 [0.401, 0.674] | 0.538 [0.404, 0.699] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | 4 | 0.452 [0.303, 0.601] | 0.615 [0.454, 0.750] | 0.000 [0.000, 0.000] | 0.231 [0.025, 0.396] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+
+  The five single forests, held out, 100 flags.
+
+  | random state | account takeover | card testing | review ring | scraping | promo abuse | template operator |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 0 | 0.714 [0.590, 0.863] | 0.718 [0.584, 0.852] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+  | 1 | 0.738 [0.614, 0.887] | 0.692 [0.558, 0.826] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.029 [-0.006, 0.104] |
+  | 2 | 0.714 [0.565, 0.838] | 0.718 [0.584, 0.852] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.021] | 0.000 [0.000, 0.059] |
+  | 3 | 0.738 [0.639, 0.887] | 0.692 [0.558, 0.826] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.061] |
+  | 4 | 0.690 [0.566, 0.839] | 0.718 [0.557, 0.852] | 0.000 [0.000, 0.000] | 0.231 [0.065, 0.437] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] |
+
+  The five single forests, in-family. With 50 flags each adds 0.000 [0.000, 0.000] in every type.
+  With 100 flags each adds the same, apart from these cells. Template operator, state 1, is 0.029
+  [-0.006, 0.095]. Promo abuse, state 2, is 0.000 [0.000, 0.021]. Template operator, states 2, 3
+  and 4, are 0.000 with upper bounds 0.059, 0.072 and 0.029.
+
+  Old against new: only `rules:all` on held-out account takeover changed, from 0.786 [0.662,
+  0.910] to 0.857 [0.758, 0.956]. Its precision moved with it. Stage 1 and every other shared
+  second stage are the same in all 12 cells. A check on dev seeds found this ordinary. There the
+  fix changed the stage 1 recall or interval in 2, 1 and 1 of 12 cells (seeds 101, 102, 103).
+
+  Limits. Both scores are fitted on accounts that include the test accounts. Their 34 columns were
+  engineered by someone who knew the mechanisms, and the takeover fix came from reading one
+  against the code. The generator's benign accounts almost never show extreme values, which
+  favours an outlier score. The LLM missed 0.1 takeover and 2 card testing accounts that reached
+  stage 2, so an outlier score could hardly have come out ahead. There is no correction for
+  several comparisons (two types, two scores, two directions). The 2026-11-12 batch check chose
+  its accounts with the old stage 1. This is one seed, with a batched reviewer and one queue per
+  family, and the LLM's results on it were known when the rule was set.
 
 **How these numbers came about.** The eval seeds were run several times, and the report says so.
 The first run failed the null control because of a split artifact (fixed). The second passed.
