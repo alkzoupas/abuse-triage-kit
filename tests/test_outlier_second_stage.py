@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from tests.conftest import make_dataset
+from triage_kit.detectors.features import FEATURE_NAMES
 from triage_kit.eval import outlier_second_stage as oss
 from triage_kit.eval import second_stage
 from triage_kit.eval.splits import make_splits
@@ -531,3 +532,47 @@ def test_compute_equals_the_published_run(
         for name, st in a["stage2"].items():
             got = b["budgets"]["50"]["stage2"][name]
             assert got == {key: st[key] for key in got}
+
+
+# What `compute` hands on, and what `_primary` reads back
+
+
+class _Seen(Exception):
+    """Stops `compute` at the call under test."""
+
+
+def test_a_missing_v1_score_is_filled_with_a_half(monkeypatch: pytest.MonkeyPatch) -> None:
+    def spy(y: Any, s1: Any, second: dict[str, Any], *args: Any) -> Any:
+        raise _Seen(second["llm:v1"])
+
+    monkeypatch.setattr(oss, "outlier_cell", spy)
+    with pytest.raises(_Seen) as seen:
+        oss.compute(101, n=N, n_boot=2, llm={"llm:v2": _fake_llm()["llm:v2"], "llm:v1": {}})
+    assert np.all(seen.value.args[0] == 0.5)
+
+
+def test_outlier_scores_get_only_the_feature_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    def spy(B: Any) -> Any:
+        raise _Seen(B.shape[1])
+
+    monkeypatch.setattr(oss, "outlier_scores", spy)
+    with pytest.raises(_Seen) as seen:
+        oss.compute(101, n=N, n_boot=2)
+    assert seen.value.args[0] == len(FEATURE_NAMES) == 34
+
+
+def test_llm_missed_counts_the_accounts_neither_caught() -> None:
+    # 1 only the score caught + 3.5 neither caught = 4.5 the LLM missed: not fewer than 4
+    pair = {
+        "diff": 0.1,
+        "ci95": [0.05, 0.2],
+        "overlap": {"first_only": 5.0, "second_only": 1.0, "neither": 3.5},
+    }
+    pairs = {f"llm:v2 - {score}": pair for score in ("iforest_mean", "squared_z")}
+    cells = [
+        {"family": f, "condition": "heldout", "budgets": {"50": {"pairs": pairs}}}
+        for f in ("ato", "card_testing")
+    ]
+    got = oss._primary(cells)
+    assert got["ato"]["llm_missed"] == 4.5
+    assert got["ato"]["sentences"] == [A_ATO]
