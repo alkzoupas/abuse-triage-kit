@@ -1,4 +1,6 @@
-# Draft: harder data (not approved)
+# Approved draft: harder data (approved by the owner on 2026-12-22)
+
+This is the record of the draft. The binding text is in `PREREGISTRATION.md`.
 
 ## Note to the owner
 
@@ -155,5 +157,5 @@ harder_data: {eval_seeds: {first: 9101, last: 9140}, s: 0.5, k: 200}
 
 ## Notes for the owner (do not append)
 
-- Open: your approval and `[DATE]`.
+- Approved on 2026-12-22. `[DATE]` is filled in `PREREGISTRATION.md`.
 - Nothing was run for this revision. Dev figures come from the round 5 review and its checks.
