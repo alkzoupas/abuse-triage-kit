@@ -3,6 +3,33 @@
 The working log of this project: stories, decisions, open questions and check results, kept as
 the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
 
+## Story 34: failed logins no longer hide a takeover (2026-12-22)
+
+Outcome: the takeover feature and the oracle recognise a login from a new device when failed
+logins from that device came first. Found in the round 2 review (`reviews/round-2/REVIEW.md`).
+Status: fixed on `alkzoupas/story34-takeover-feature`. Code review pending (`reviews/round-3/`).
+Built by a Sonnet 5.6 worker, checked by the coordinator (Opus 5.6). Published numbers are
+unchanged and belong to commit 889d349 and earlier. The report was not rebuilt.
+
+| Criterion | Coordinator check | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Feature and oracle match a reference written before the fix | `reviews/round-3/checks/accept34.py`, seeds 101, 102, 103 | 0 | 0 mismatches in 4,000 random timelines per seed | PASS |
+| Only the takeover column changes | same check, base 889d349 | 0 | one column changed on each seed | PASS |
+| The feature fires on takeovers | same check | 0 | takeover 0% to 40%, 41%, 45%, benign unchanged (0.56%, 0.44%, 0.33%) | PASS |
+| The new tests notice planted bugs | `reviews/round-3/checks/mutants.py` | 0 | 9 of 9 caught (6 of 9 before four tests were added) | PASS |
+| Lint and types | `make lint`, `make typecheck` | 0, 0 | All checks passed! Success: no issues found in 37 source files | PASS |
+| Full suite | `pytest --ignore=tests/test_demo.py` and `pytest tests/test_demo.py` | 0, 0 | 173 passed in 65.97s, 1 passed in 143.63s | PASS |
+
+Known and unchanged: an owner who mistypes a password on a new device, logs in and changes their
+profile within an hour now fires the feature. The oracle uses "under an hour", the feature "an hour
+or less".
+
+## Story 35: outlier baseline for the second stage, amendment draft (2026-12-22)
+
+Outcome: a declared comparison of the LLM second stage with a free outlier score, ready for the owner
+to approve or change. Draft: `docs/AMENDMENT-DRAFT-outlier-baseline.md`.
+Status: drafted, design review pending. No baseline code exists and nothing has run on seed 9001.
+
 ## Story 33 integration phase 1 accepted
 
 Outcome: combine the accepted research tip 8cfa4a2 with the accepted Story 27 BYO

@@ -41,7 +41,8 @@ def _ato(ae: AccountEvents, meta: dict[str, Any]) -> float:
                 x.type in ("payout_change", "profile_update") and x.ts - e.ts < HOUR for x in later
             ):
                 takeover = 1
-        seen.add(e.device_id)
+        if e.type != "login_fail":
+            seen.add(e.device_id)
     return _max_in_window(fails, HOUR) + 10 * takeover
 
 

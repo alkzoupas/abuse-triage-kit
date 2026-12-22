@@ -91,7 +91,8 @@ def account_features(ae: AccountEvents) -> dict[str, float]:
             for x in ev[i + 1 : i + 12]:
                 if x.type in ("profile_update", "payout_change") and x.ts - e.ts <= HOUR:
                     takeover = 1.0
-        seen_dev.add(e.device_id)
+        if e.type != "login_fail":
+            seen_dev.add(e.device_id)
 
     bought: set[str] = set()
     no_purchase_reviews = 0
