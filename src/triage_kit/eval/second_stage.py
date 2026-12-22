@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -68,10 +69,15 @@ def take_top_k(s: npt.ArrayLike, w: npt.ArrayLike, k: float) -> Arr:
 
 
 def two_stage(
-    y: npt.ArrayLike, s1: npt.ArrayLike, s2: npt.ArrayLike, w: npt.ArrayLike, k: float
+    y: npt.ArrayLike,
+    s1: npt.ArrayLike,
+    s2: npt.ArrayLike,
+    w: npt.ArrayLike,
+    k: float,
+    k2: float | None = None,
 ) -> dict[str, float]:
-    """Stage-1 recall at k, and the recall and precision of stage 2's k flags among the
-    accounts stage 1 allowed.
+    """Stage-1 recall at k, and the recall and precision of stage 2's k2 flags (default k)
+    among the accounts stage 1 allowed.
 
     Stage 2 is allocated against the fractional weights stage 1 leaves. That is a defined
     surrogate: it equals the expectation under sequential random tie-breaking when stage 1
@@ -80,7 +86,7 @@ def two_stage(
     ya, wa = np.asarray(y, dtype=float), np.asarray(w, dtype=float)
     t1 = take_top_k(s1, wa, k)
     w2 = wa * (1.0 - t1)
-    flagged2 = w2 * take_top_k(s2, w2, k)
+    flagged2 = w2 * take_top_k(s2, w2, k if k2 is None else k2)
     n_pos = float(np.sum(wa * ya))
     hits2 = float(np.sum(flagged2 * ya))
     n2 = float(np.sum(flagged2))
@@ -187,8 +193,12 @@ class Stage1(NamedTuple):
     te_idx: npt.NDArray[Any]
 
 
-def fit_stage1(seed: int, s: float, n: int, n_boot: int = 1000) -> Stage1:
+def fit_stage1(
+    seed: int, s: float, n: int, n_boot: int = 1000, data_root: Path | None = None
+) -> Stage1:
     cfg = RunConfig(seed=seed, s=s, n_accounts=n, n_boot=n_boot)
+    if data_root is not None:
+        cfg = replace(cfg, data_root=data_root)
     data_dir = cfg.data_root / cfg.name
     if not (data_dir / "events.jsonl").exists():
         write_generated(generate(GeneratorConfig(seed=seed, s=s, n_accounts=n)), data_dir)
