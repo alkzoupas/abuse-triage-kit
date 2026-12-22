@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
+from triage_kit.detectors.features import FEATURE_NAMES
 from triage_kit.eval import harder_data as hd
 from triage_kit.eval.splits import make_relative_free_splits, make_splits
 from triage_kit.generator import FAMILIES, benign
@@ -165,6 +166,32 @@ def test_the_right_model_s_scores_reach_each_ranking(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(hd, "generate", lambda cfg: g)
     hd.data_set(101, 0.0, 1.0, n=SMALL)
     assert seen[0::5] == [full] * 6 and seen[1::5] == own
+
+
+def test_outlier_scores_are_fitted_on_all_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    g = REAL_GENERATE(hd.config(101, 0.5, 1.0, SMALL))
+    labels = {r["account_id"]: r for r in g.labels}
+    data = group_events(g.accounts, g.events)
+    _, table, _ = hd.feature_table(data, reference=data)
+    everyone = hd.outlier_scores(table[:, : len(FEATURE_NAMES)])
+    pos = {ae.account_id: i for i, ae in enumerate(data)}
+    test = sorted(make_splits([ae.account for ae in data], labels)[0].test_ids)
+    te = [pos[a] for a in test]
+
+    ranked: list[Any] = []
+    real = hd.type_numbers
+
+    def numbers(positive: Any, benign_: Any, s1: Any, second: Any, k: int) -> Any:
+        ranked.append(second)
+        return real(positive, benign_, s1, second, k)
+
+    monkeypatch.setattr(hd, "type_numbers", numbers)
+    monkeypatch.setattr(hd, "generate", lambda cfg: g)
+    hd.data_set(101, 0.5, 1.0, n=SMALL)
+    assert ranked
+    for second in ranked:
+        for name in ("iforest_mean", "squared_z"):
+            np.testing.assert_allclose(second[name], everyone[name][te])
 
 
 def test_data_is_messy_with_the_habit_scale_and_stays_in_memory(
@@ -390,6 +417,63 @@ def test_answers_hold_every_reported_number_without_a_verdict() -> None:
     row = got["table"]["ato"]
     assert row["stage1_recall"]["mean"] == 0.3 and row["solo_stage1_recall"]["mean"] == 0.9
     assert set(row["added"]) == set(FREE)
+
+
+def test_the_questions_and_the_table_are_read_at_200_flags() -> None:
+    # every budget has its own numbers: added recall by method, stage-1 recall, solo recall
+    by_k = {
+        "100": ((0.1, 0.2, 0.9, 0.05), 0.01, 0.11),
+        "200": ((0.7, 0.6, 0.5, 0.1), 0.30, 0.90),
+        "400": ((0.2, 0.95, 0.3, 0.05), 0.60, 0.99),
+    }
+    sets = _sets()
+    for d in sets:
+        if d["s"] != 0.5 or d["habit_scale"] != 1.0:
+            continue
+        for k, (added, recall, solo) in by_k.items():
+            second = dict(zip(SECOND, (*added, 0.1), strict=True))
+            for t in TYPES:
+                d["types"][t]["K"][k].update(
+                    stage1_recall=recall, solo_stage1_recall=solo, added=second
+                )
+            d["all_abuse"][k] = {"stage1_recall": recall, "added": second}
+    got = hd.answers(sets, _check_b())
+
+    q1 = got["question1"]
+    assert q1["leader"] == "rules:all" and q1["bar"] == ["rules:all"]
+    assert [q1["methods"][m]["mean"] for m in FREE] == [0.7, 0.6, 0.5, 0.1]
+    for t in TYPES:
+        assert got["question2"][t]["diff"]["mean"] == 0.2  # 0.30 - 200 / 2000
+        assert got["question2"][t]["random"] == 0.1
+        row = got["table"][t]
+        assert row["stage1_recall"]["mean"] == 0.3
+        assert row["solo_stage1_recall"]["mean"] == 0.9
+        assert [row["added"][m]["mean"] for m in FREE] == [0.7, 0.6, 0.5, 0.1]
+    assert got["reported"]["all_abuse"]["stage1_recall"]["mean"] == 0.3
+    assert got["reported"]["budgets"]["100"]["highest"] == "squared_z"
+    assert got["reported"]["budgets"]["400"]["highest"] == "iforest_mean"
+
+
+@pytest.mark.parametrize(
+    "by_seed,simple",
+    [
+        ((0.95, 0.70, 0.70), False),  # the best seed passes, the mean 0.783 does not
+        ((0.70, 0.95, 0.70), False),
+        ((0.70, 0.70, 0.95), False),
+        ((0.79, 0.82, 0.82), True),  # one seed is below, the mean 0.81 is not
+        ((0.82, 0.79, 0.82), True),
+        ((0.82, 0.82, 0.79), True),
+    ],
+)
+def test_the_simple_measure_is_judged_on_the_mean_of_the_three_seeds(
+    by_seed: tuple[float, float, float], simple: bool
+) -> None:
+    check = _check_b()
+    check["best_column"]["messy"] = {
+        str(seed): {f: {"column": "x", "pr_auc": value if f == "scraping" else 0.5} for f in TYPES}
+        for seed, value in zip((101, 102, 103), by_seed, strict=True)
+    }
+    assert hd.simple_measure_types(check) == (["scraping"] if simple else [])
 
 
 def test_readme_for_a_clear_leader_with_both_question2_sentences() -> None:
