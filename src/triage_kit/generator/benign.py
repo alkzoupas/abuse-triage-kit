@@ -41,6 +41,9 @@ class World:
     catalog: list[str]
     popularity: np.ndarray  # probabilities over catalog
     cdf: np.ndarray
+    # Set in messy mode only: ordinary accounts may then hold odd habits (habits.py).
+    habit_seed: int | None = None
+    habit_scale: float = 1.0
 
     def draw_listing(self, rng: np.random.Generator) -> str:
         i = int(np.searchsorted(self.cdf, rng.random(), side="right"))
@@ -182,6 +185,12 @@ def benign_sessions(rng: np.random.Generator, world: World, p: Persona) -> list[
         if p.is_seller and rng.random() < 0.01:
             ss.add("payout_change")
         sessions.append([e for e in ss.events if e.ts < world.end_ts])
+    if world.habit_seed is not None:
+        from triage_kit.generator import habits  # it imports this module
+
+        # appended last, so the signup session stays first; they draw from their own streams
+        for extra in habits.habit_sessions(world, p, listing_no).values():
+            sessions.extend(extra)
     return sessions
 
 

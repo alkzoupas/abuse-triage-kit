@@ -9,7 +9,11 @@ Outputs, under one directory:
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -24,11 +28,35 @@ __all__ = [
     "Family",
     "GeneratedData",
     "GeneratorConfig",
+    "SEALED_SEEDS",
+    "SealedSeedError",
     "generate",
     "health_check",
+    "sealed_seeds_allowed",
     "write_generated",
 ]
 
+# The eval seeds of "harder data" (PREREGISTRATION.md): only its one approved run may use them.
+SEALED_SEEDS = range(9101, 9141)
+_sealed_open: ContextVar[bool] = ContextVar("sealed_seeds_open", default=False)
+
+
+class SealedSeedError(ValueError):
+    pass
+
+
+@contextmanager
+def sealed_seeds_allowed() -> Iterator[None]:
+    """Lets `generate` use the sealed seeds. Only the approved eval run may open this, in each
+    of its processes: it does not carry over to a worker process or a new thread."""
+    token = _sealed_open.set(True)
+    try:
+        yield
+    finally:
+        _sealed_open.reset(token)
+
+
+BENIGN_MODES = ("standard", "messy")
 BASE_N = 5000
 DEFAULT_SIZES = {  # accounts (or groups, for coordinated families) per 5,000 accounts
     "ato": 100,
@@ -53,6 +81,9 @@ class GeneratorConfig:
     sizes: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_SIZES))
     # "standard", "cross_only" or "ordinary" (template_operator only; owner-approved post-hoc)
     template_mode: str = "standard"
+    # "standard" or "messy" (odd ordinary accounts; PREREGISTRATION.md, "harder data")
+    benign_mode: str = "standard"
+    habit_scale: float = 1.0  # multiplies every habit share; messy mode only
 
 
 @dataclass
@@ -76,13 +107,23 @@ def _ids(rng: np.random.Generator, n: int) -> list[str]:
 
 
 def generate(cfg: GeneratorConfig) -> GeneratedData:
+    if cfg.seed in SEALED_SEEDS and not _sealed_open.get():
+        raise SealedSeedError(f"seed {cfg.seed} is sealed for the harder-data eval run")
     if not 0.0 <= cfg.s <= 1.0:
         raise ValueError("signal strength s must be in [0, 1]")
+    if cfg.benign_mode not in BENIGN_MODES:
+        raise ValueError(f"unknown benign_mode {cfg.benign_mode!r}")
+    if not (math.isfinite(cfg.habit_scale) and cfg.habit_scale >= 0):
+        raise ValueError("habit_scale must be a finite number, 0 or more")
+    if cfg.benign_mode == "standard" and cfg.habit_scale != 1.0:
+        raise ValueError("habit_scale applies to the messy benign_mode only")
     ss = np.random.SeedSequence(cfg.seed)
     child = ss.spawn(2 + len(FAMILIES))
     rng_world = np.random.default_rng(child[0])
     rng_benign = np.random.default_rng(child[1])
     world = benign.make_world(rng_world, cfg.start_ts, cfg.days, cfg.n_listings)
+    if cfg.benign_mode == "messy":
+        world = replace(world, habit_seed=cfg.seed, habit_scale=cfg.habit_scale)
     ids = _ids(rng_world, cfg.n_accounts)
     scale = cfg.n_accounts / BASE_N
 
@@ -156,6 +197,8 @@ def _cfg_dict(cfg: GeneratorConfig) -> dict[str, Any]:
     d["group_size"] = list(cfg.group_size)
     if d["template_mode"] == "standard":
         del d["template_mode"]  # keeps standard-mode output byte-identical to before the option
+    if d["benign_mode"] == "standard":
+        del d["benign_mode"], d["habit_scale"]  # likewise
     return d
 
 

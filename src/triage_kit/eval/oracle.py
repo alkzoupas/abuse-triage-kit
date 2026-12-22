@@ -70,7 +70,20 @@ def _promo(ae: AccountEvents, meta: dict[str, Any]) -> float:
     return early + referral + 2.0 * (ae.account.email_domain in DISPOSABLE)
 
 
+def _longest_id_run(ae: AccountEvents, n_listings: int) -> int:
+    """Longest run of consecutive views (other events aside) whose listing ids each follow
+    the previous one by 1, modulo the catalog size."""
+    ids = [int((e.target_id or "")[1:]) for e in ae.events if e.type == "view"]
+    best = run = 0
+    for i, x in enumerate(ids):
+        run = run + 1 if i and x == (ids[i - 1] + 1) % n_listings else 1
+        best = max(best, run)
+    return best
+
+
 def _scraping(ae: AccountEvents, meta: dict[str, Any]) -> float:
+    if meta["config"].get("benign_mode") == "messy":
+        return float(_longest_id_run(ae, meta["world"]["n_listings"]))
     views = [e.ts for e in ae.events if e.type == "view"]
     return float(_max_in_window(views, 600))
 
