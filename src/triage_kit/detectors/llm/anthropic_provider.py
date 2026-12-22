@@ -57,7 +57,9 @@ class AnthropicProvider:
             resp = self.client.messages.create(**kw)
         stop_reason = getattr(resp, "stop_reason", None)
         if stop_reason == "refusal":
-            text = ""  # declined: parse_verdict maps this to a neutral 0.5
+            # declined: no text. The API pass records `refused` and gives no score;
+            # LLMReviewer.score (parse_verdict) still reads it as a neutral 0.5.
+            text = ""
         else:
             text = "".join(
                 getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text"

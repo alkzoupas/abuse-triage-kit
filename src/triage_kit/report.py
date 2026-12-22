@@ -9,12 +9,14 @@ from __future__ import annotations
 import html
 import json
 import re
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from triage_kit.eval.llm_journal import FAILURES
 from triage_kit.eval.splits import HELDOUT_FOLDS
 from triage_kit.generator import FAMILIES
 
@@ -875,13 +877,18 @@ accounts, base rate {base:.3f}), how many are abuse? In-family split, s = {prima
 def _cost(primary: dict[str, Any], bundles: list[dict[str, Any]]) -> str:
     c = primary["cost"]
     ph = " (PLACEHOLDER prices from config/prices.yaml)" if c["llm_prices_placeholder"] else ""
-    extra = "".join(
-        f"<tr><td>real LLM: {esc(b['model'])} ({b['n_scored']} accounts)</td>"
-        f"<td class=n>{b['tokens_in_total'] / b['n_scored']:.0f} / {b['tokens_out_total'] / b['n_scored']:.0f}</td>"
-        f"<td class=n>see prices.yaml</td></tr>"
-        for b in bundles
-        if b.get("tokens_in_total") is not None
-    )
+    extra = ""
+    for b in bundles:
+        # an API pass pays for every account it asked, scored or not
+        asked = "n_asked" in b
+        n = b["n_asked"] if asked else b["n_scored"]
+        if b.get("tokens_in_total") is None or not n:
+            continue
+        extra += (
+            f"<tr><td>real LLM: {esc(b['model'])} ({n} accounts{' asked' if asked else ''})</td>"
+            f"<td class=n>{b['tokens_in_total'] / n:.0f} / {b['tokens_out_total'] / n:.0f}</td>"
+            f"<td class=n>see prices.yaml</td></tr>"
+        )
     return f"""
 <h2>Cost</h2>
 <p>API cost per 1,000 accounts scored. Rules and the feature model need no API calls (their compute
@@ -1016,6 +1023,20 @@ def _replication(
 """
 
 
+def _coverage(b: dict[str, Any]) -> str:
+    """Which accounts the numbers of an API pass cover."""
+    n = Counter(b["unscored"].values())
+    partial = "" if b["complete"] else " (partial: the pass is not complete)"
+    failures = ", ".join(f"{n[s]} {s}" for s in FAILURES)
+    return (
+        f"<p>API pass: asked {b['n_asked']} of the run's {b['n_test']} test accounts{partial}. "
+        f"{b['n_scored']} have a score. Without one: {failures}. "
+        f"{b['n_fell_back']} answers came from a fallback model, and those scores are that "
+        "model's. Accounts without a score are left out of this table but rank last in the "
+        "second stage.</p>"
+    )
+
+
 def _bundles(bundles: list[dict[str, Any]], primary: dict[str, Any]) -> str:
     if not bundles:
         return (
@@ -1034,6 +1055,8 @@ def _bundles(bundles: list[dict[str, Any]], primary: dict[str, Any]) -> str:
                 f"{esc(str(b.get('n_unparsed_scored_0.5', 0)))} accounts had no parseable reply and "
                 "score 0.5.</p>"
             )
+        if "n_asked" in b:
+            out.append(_coverage(b))
         out.append(
             f"<p>Model <code>{esc(b['model'])}</code>, {b['n_scored']} test accounts, prompt "
             f"{esc(b['prompt_version'])}. In-family test cells, scored accounts only; rules and "
@@ -1062,8 +1085,13 @@ def _bundles(bundles: list[dict[str, Any]], primary: dict[str, Any]) -> str:
                 f"{'yes' if top2_ok else 'no'}</td><td>top two: {esc(', '.join(order[:2]))}</td></tr>"
                 f"<tr><td>weakest on template_operator</td><td class={'hit' if low_ok else 'miss'}>"
                 f"{'yes' if low_ok else 'no'}</td><td>weakest: {esc(order[-1])}</td></tr>"
-                "<tr><td>costs far more</td><td>untestable</td><td>no token counts in this pass</td></tr>"
-                "</table>"
+                + (
+                    "<tr><td>costs far more</td><td>untestable</td>"
+                    "<td>no token counts in this pass</td></tr>"
+                    if b.get("tokens_in_total") is None
+                    else ""
+                )
+                + "</table>"
             )
     return "".join(out)
 

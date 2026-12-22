@@ -11,6 +11,7 @@ from pathlib import Path
 repo, scratch = Path(sys.argv[1]), Path(sys.argv[2])
 E = "src/triage_kit/eval/"
 J, L, S, A = E + "llm_journal.py", E + "llm_pass.py", E + "second_stage.py", "src/triage_kit/detectors/llm/anthropic_provider.py"
+R = "src/triage_kit/report.py"
 M = [
     ("no flush to disk", J, "    os.fsync(f.fileno())\n", ""),
     ("no flush", J, "    f.flush()\n    os.fsync(f.fileno())\n", ""),
@@ -30,14 +31,14 @@ M = [
     ("413 goes on", L, "(400, 401, 402, 403, 404, 413)", "(400, 401, 402, 403, 404)"),
     ("six errors to stop", L, "ERRORS_IN_A_ROW = 5", "ERRORS_IN_A_ROW = 6"),
     ("four errors to stop", L, "ERRORS_IN_A_ROW = 5", "ERRORS_IN_A_ROW = 4"),
-    ("errors counted in total", L, 'in_a_row = in_a_row + 1 if row["status"] == "error" else 0', 'in_a_row = in_a_row + (row["status"] == "error")'),
+    ("errors counted in total", L, 'errors = errors + 1 if row["status"] == "error" else 0', 'errors = errors + (row["status"] == "error")'),
     ("one worker too many", L, "while len(running) < workers and", "while len(running) <= workers and"),
     ("everything handed out", L, "while len(running) < workers and not", "while not"),
     ("saved after more is handed out", L, "                save(row)\n", "                pool.submit(save, row)\n"),
     ("bug swallowed", L, "    if bug:\n        raise bug\n", ""),
     ("goes on after a bug", L, "not (failed or bug or stop.is_set())", "not (failed or stop.is_set())"),
     ("Ctrl-C ends as done", L, "        return 130\n", "        return 0\n"),
-    ("error message printed", L, "{type(error).__name__} (status {status})", "{error} (status {status})"),
+    ("error message printed", L, "API error: {name} (status", "API error: {error} (status"),
     ("errors not asked again", L, 'again = {"error"} | (set', "again = set() | (set"),
     ("--retry-failed ignored", L, "if a.retry_failed else set()", "if False else set()"),
     ("journal not cut back", L, "            journal.truncate(whole)\n", ""),
@@ -60,6 +61,25 @@ M = [
     ("partial bundle used", S, 'if b.get("complete") is not True:', "if False:"),
     ("other data used", S, 'if b.get("events_sha256") != hashlib.sha256(events).hexdigest():', "if False:"),
     ("API result over the subagent one", S, "name = f\"second_stage_api_{model.replace('/', '_')}.json\"", 'name = "second_stage.json"'),
+    # added after the round 7 review
+    ("no stop on replies without a score", L, " or unscored >= UNSCORED_IN_A_ROW", ""),
+    ("21 unscored to stop", L, "UNSCORED_IN_A_ROW = 20", "UNSCORED_IN_A_ROW = 21"),
+    ("19 unscored to stop", L, "UNSCORED_IN_A_ROW = 20", "UNSCORED_IN_A_ROW = 19"),
+    ("unscored counted in total", L, 'unscored = 0 if row["status"] == "ok" else unscored + 1', 'unscored = unscored + (row["status"] != "ok")'),
+    ("error printed before the save", L, 'notes.append(f"API error:', 'print(f"API error:'),
+    ("account not named", L, " on account {account_id}", ""),
+    ("second Ctrl-C ignored", L, "            os._exit(130)\n", "            pass\n"),
+    ("closed stderr breaks Ctrl-C", L, "with suppress(OSError):", "with nullcontext():"),
+    ("negative limit accepted", L, "type=_zero_or_more", "type=int"),
+    ("estimate leaves the prompt out", L, "with prompt {a.prompt_version}, ", "with "),
+    ("mixed settings compared", S, "for key in API_SETTINGS:", "for key in ():"),
+    ("effort may differ", S, '("max_tokens", "effort", "fallbacks")', '("max_tokens", "fallbacks")'),
+    ("settings not in the result", S, "result.update({key: first.get(key) for key in API_SETTINGS})", "pass"),
+    ("tokens per scored account", R, 'n = b["n_asked"] if asked else b["n_scored"]', 'n = b["n_scored"]'),
+    ("division by zero", R, 'b.get("tokens_in_total") is None or not n', 'b.get("tokens_in_total") is None'),
+    ("partial pass not said", R, 'partial = "" if b["complete"] else', 'partial = "" if True else'),
+    ("failures not said", R, '        if "n_asked" in b:\n            out.append(_coverage(b))\n', ""),
+    ("no token counts, always", R, 'if b.get("tokens_in_total") is None\n                    else ""', 'if True\n                    else ""'),
 ]
 
 
@@ -74,7 +94,7 @@ def run(m):
     if t.count(a) != 1:
         return f"STALE   {name} ({t.count(a)})"
     (d / f).write_text(t.replace(a, b))
-    tests = ["test_llm.py", "test_llm_pass.py", "test_llm_pass_resume.py", "test_second_stage_reviewer.py"]
+    tests = ["test_llm.py", "test_llm_pass.py", "test_llm_pass_resume.py", "test_llm_pass_review.py", "test_second_stage_reviewer.py"]
     try:
         r = subprocess.run(
             [str(repo / ".venv/bin/python"), "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *(f"tests/{x}" for x in tests)],

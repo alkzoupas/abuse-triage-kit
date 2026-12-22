@@ -149,3 +149,27 @@ def test_api_refuses_and_writes_nothing(
         _main("--reviewer", "api")
     assert stop.value.code == 2 and named in capsys.readouterr().out
     assert sorted(Path(".").rglob("*")) == before
+
+
+SETTINGS = {"max_tokens": 16000, "effort": None, "fallbacks": False}
+
+
+def test_api_result_records_the_settings_of_the_pass() -> None:
+    _api(**SETTINGS)
+    _api("_v2", **SETTINGS)
+    assert _main("--reviewer", "api") == 0
+    d = json.loads((Path("results") / RUN / "second_stage_api_org_m.json").read_text())
+    assert {k: d[k] for k in SETTINGS} == SETTINGS
+
+
+@pytest.mark.parametrize("key,other", [("max_tokens", 900), ("effort", "low"), ("fallbacks", True)])
+def test_api_refuses_bundles_with_different_settings(
+    key: str, other: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _api(**SETTINGS)
+    _api("_v2", **{**SETTINGS, key: other})
+    before = sorted(Path(".").rglob("*"))
+    with pytest.raises(SystemExit) as stop:
+        _main("--reviewer", "api")
+    assert stop.value.code == 2 and key in capsys.readouterr().out
+    assert sorted(Path(".").rglob("*")) == before

@@ -199,6 +199,9 @@ def _ensure_data(cfg: RunConfig) -> Path:
     return data_dir
 
 
+API_SETTINGS = ("max_tokens", "effort", "fallbacks")  # v1 and v2 must share these
+
+
 def _api_bundles(cfg: RunConfig, model: str) -> dict[str, dict[str, Any]]:
     """The API pass's bundles, refused unless each is complete and scored this data."""
     out_dir = cfg.results_root / cfg.name
@@ -209,6 +212,9 @@ def _api_bundles(cfg: RunConfig, model: str) -> dict[str, dict[str, Any]]:
     for v, b in found.items():
         if b.get("complete") is not True:
             _refuse(f"{paths[v]} is not complete; finish the llm_pass first")
+    for key in API_SETTINGS:
+        if len({b.get(key) for b in found.values()}) > 1:
+            _refuse(f"the v1 and v2 bundles in {out_dir} differ in {key}")
     events = (_ensure_data(cfg) / "events.jsonl").read_bytes()
     for v, b in found.items():
         if b.get("events_sha256") != hashlib.sha256(events).hexdigest():
@@ -311,6 +317,8 @@ def run(
     name = "second_stage.json"
     if api:
         result["reviewer"] = reviewer
+        first = next(iter(bundles.values()))
+        result.update({key: first.get(key) for key in API_SETTINGS})
         result["unscored"] = {k: dict(Counter(b["unscored"].values())) for k, b in bundles.items()}
         result["n_fell_back"] = {k: b["n_fell_back"] for k, b in bundles.items()}
         name = f"second_stage_api_{model.replace('/', '_')}.json"

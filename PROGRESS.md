@@ -7,9 +7,13 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 
 - **State:** stories 34 to 41 are on `main` (56021e8). The harder-data run on seeds 9101 to 9140 is done and
   published. Do not run it again.
-- **In progress:** story 42, the API pass, on `alkzoupas/story42-api-pass`. No API call is made in this story.
-- **After that, proposed and not started:** LLM scores on the harder data under their own amendment, after a
-  small pilot and a token estimate. The bar to beat there is the hand-written rules.
+- **Ready to merge, or merged if `main` holds it:** story 42, the API pass, on `alkzoupas/story42-api-pass`. It
+  made no API call.
+- **After that, proposed and not started:** LLM scores on the harder data, after a small pilot and a token
+  estimate. The bar to beat there is the hand-written rules.
+- **Before any paid pass:** an amendment the owner approves. It must state the prompt, the fallback setting, the
+  token limit, the effort and the rule for unscored accounts, because `PREREGISTRATION.md` still says that an
+  unreadable reply scores 0.5 in the API pass.
 - **Environment:** `.venv` in the main checkout. The gitignored `results/` there is the only copy of the
   reviewer replies.
 
@@ -17,9 +21,11 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 
 Outcome: a paid pass keeps every reply it paid for, can use the prompt behind the headline table, and never
 turns a failed reply into a score.
-Status: in progress on `alkzoupas/story42-api-pass`. Findings 7, 8 and 9 of `reviews/round-2/REVIEW.md`, and one
+Status: done on `alkzoupas/story42-api-pass`. Findings 7, 8 and 9 of `reviews/round-2/REVIEW.md`, and one
 found while planning: with refusal fallbacks on, another model can answer, and its score was recorded under the
-requested model.
+requested model. Built by a Sonnet 5.6 worker, reviewed by a fresh Opus 5.6 session (`reviews/round-7/`), checked
+by the coordinator (Opus 5.6). The real API was never called, so token counts, refusal rates and billing are
+unknown.
 
 Acceptance criteria:
 1. A pass killed at any point and started again asks for no account whose reply was saved.
@@ -28,6 +34,15 @@ Acceptance criteria:
 4. The bundle says which model answered, and how many replies came from a fallback model.
 5. A resumed pass with other settings or other data is refused before any call.
 6. The published numbers and the saved subagent path are unchanged.
+
+| Criterion | Coordinator check | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| 1 to 5, and 6 for the subagent path | `reviews/round-7/checks/accept42.py`, 26 failures on the old code | 0 | 41 ok, 0 failed | PASS |
+| 3 and 4 through the real SDK | `reviews/round-7/checks/real_sdk.py`, anthropic 2.25.0, a server on the same machine | 0 | 25 ok, 0 failed | PASS |
+| 6, the report | `build_report` on the saved results, code at 56021e8 and now | 0 | same SHA-256 | PASS |
+| The tests notice planted bugs | `reviews/round-7/checks/mutants42.py` | 0 | 66 of 66 caught, one after its script was repaired | PASS |
+| Review | `reviews/round-7/`, FIX-THEN-SHIP | | 13 findings: 11 closed, 1 closed in part, 1 left for the amendment | PASS |
+| Lint, types and full suite, in parts | `make lint`, `make typecheck`, `pytest` on all test files | 0 each | 147, 133, 93, 77, 103 and 1 passed | PASS |
 
 ## Stories 40 and 41: the harder data, built, run once and published (2026-12-22)
 

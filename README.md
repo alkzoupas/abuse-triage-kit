@@ -252,24 +252,40 @@ answered) and `fell_back`. The API pass below uses them.
 An Anthropic provider is included (`anthropic_provider.py`). Install it with
 `pip install -e ".[anthropic]"`.
 The API pass runs only when `ANTHROPIC_API_KEY` is set in your environment, prints a cost
-estimate from `config/prices.yaml` first, and calls nothing without `--yes`. The prices in that
-file are placeholders until you edit them. Go in this order:
+estimate from `config/prices.yaml` first, and calls nothing without `--yes`.
+
+Do two things before you start. Add your model with its real prices to `config/prices.yaml`,
+because the pass stops without a price for it. The entries that come with the kit are
+placeholders. Then set a spend limit in the Claude Console.
+
+Go in this order:
 
 ```bash
 # 1. estimate: calls nothing
-python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 \
+    --prompt-version v2 --no-fallbacks --max-tokens 16000
 # 2. pilot: 20 accounts
-python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 --limit 20 --yes
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 \
+    --prompt-version v2 --no-fallbacks --max-tokens 16000 --limit 20 --yes
 # 3. read the projected tokens and cost for all test accounts, then run the full pass
-python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 --yes
+python -m triage_kit.eval.llm_pass --seed 9001 --s 0.5 --model claude-opus-5-5 \
+    --prompt-version v2 --no-fallbacks --max-tokens 16000 --yes
 ```
+
+The commands set three things:
+
+- `--prompt-version v2` because v2 is the prompt behind the headline table.
+- `--no-fallbacks` so that every score comes from the model named.
+- `--max-tokens 16000` because thinking counts towards the token limit, which cannot be changed
+  after the first call.
 
 The full pass reuses the pilot's replies. Each reply is saved to
 `results/<run>/llm_pass_<model>.jsonl` as it arrives, so if the pass stops you run the same
 command again and it asks only for what is missing. It refuses to go on if the model, the
 prompt, `--max-tokens`, `--effort`, the fallback setting or the data have changed.
-`--prompt-version v2` uses the second prompt and adds `_v2` to the file names. `--workers` sets
-how many calls run at once (default 4).
+Prompt v2 adds `_v2` to the file names. `--workers` sets how many calls run at once
+(default 4). After the pass, copy the journal somewhere safe. Git ignores `results/`, so that
+file is the only record of the replies you paid for.
 
 Each saved reply has a status, and only `ok` has a score:
 
@@ -282,11 +298,13 @@ Each saved reply has a status, and only `ok` has a score:
 | `error` | the call failed after the SDK's own retries | on the next run |
 
 The pass stops with exit code 1 when the API says the setup is wrong. A bad key or an unknown
-model name are examples. It also stops after 5 errors in a row. Ctrl-C saves the running calls
-and exits with 130.
+model name are examples. It also stops after 5 errors in a row, or after 20 replies in a row
+without a score. Ctrl-C saves the running calls and exits with 130. A second Ctrl-C stops at
+once and loses the running calls.
 
-Server-side refusal fallbacks are on by default (`--no-fallbacks` turns them off), so another
-model may answer. The pass counts those answers. A pass that ends writes a scores-only bundle
+Server-side refusal fallbacks are on by default (`--no-fallbacks` turns them off), so without
+that flag another model may answer. The pass counts those answers. A pass that ends writes a
+scores-only bundle
 (`results/<run>/llm_bundle_<model>.json`, no prompts or rationales), and the next `make demo`
 adds a "Real LLM pass" section from it. Once every test account has a reply,
 `python -m triage_kit.eval.second_stage --seed 9001 --model <model> --reviewer api` computes

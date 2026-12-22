@@ -24,7 +24,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +43,7 @@ from triage_kit.schema import read_dataset
 
 SETUP_STATUSES = (400, 401, 402, 403, 404, 413)  # the next call would fail the same way
 ERRORS_IN_A_ROW = 5
+UNSCORED_IN_A_ROW = 20  # replies of any status but "ok": mostly paid for, and worth nothing
 
 
 def status_of(resp: LLMResponse) -> tuple[str, float | None]:
@@ -73,8 +74,8 @@ def _sdk_errors() -> tuple[type[Exception], ...]:
 
 def _ask(
     prov: LLMProvider, account_id: str, prompt: str, prompt_hash: str
-) -> tuple[dict[str, Any] | None, Exception | None]:
-    """One call, in a worker thread: its journal line, and the API error if there was one.
+) -> tuple[str, dict[str, Any] | None, Exception | None]:
+    """One call, in a worker thread: the account, its journal line, and the API error if any.
     A setup error has no line. Any other exception is a bug and is left to raise."""
     error: Exception | None = None
     try:
@@ -83,7 +84,7 @@ def _ask(
         if not isinstance(e, _sdk_errors()):
             raise
         if getattr(e, "status_code", None) in SETUP_STATUSES:
-            return None, e
+            return account_id, None, e
         resp, error = LLMResponse("", 0, 0), e
     status, score = ("error", None) if error else status_of(resp)
     row = {
@@ -98,19 +99,27 @@ def _ask(
         "tokens_in": resp.tokens_in,
         "tokens_out": resp.tokens_out,
     }
-    return row, error
+    return account_id, row, error
 
 
 @contextmanager
 def _ctrl_c(stop: threading.Event) -> Iterator[None]:
-    """Ctrl-C sets `stop` instead of raising, so running calls are still saved."""
+    """The first Ctrl-C sets `stop`, so running calls are still saved. The second ends the
+    process at once: saved lines are on disk already."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
 
     def handle(*_: object) -> None:
+        if stop.is_set():
+            os._exit(130)
         stop.set()
-        os.write(2, b"Ctrl-C: saving the running calls, then stopping.\n")
+        with suppress(OSError):  # raising here would lose the running calls
+            os.write(
+                2,
+                b"Ctrl-C: saving the running calls, then stopping. "
+                b"Press Ctrl-C again to stop at once and lose them.\n",
+            )
 
     before = signal.signal(signal.SIGINT, handle)
     try:
@@ -128,9 +137,11 @@ def _run_calls(
     """Ask for every item of `todo`, at most `workers` at a time, saving each reply before
     more is handed out. Returns 0 when done, 1 for an API that fails, 130 for Ctrl-C."""
     stop = threading.Event()
-    failed, in_a_row, bug = False, 0, None
+    failed, bug = False, None
+    errors, unscored = 0, 0  # in a row
+    notes: list[str] = []  # printed at the end: a print that fails must not lose a reply
     queue = iter(todo)
-    running: set[Future[tuple[dict[str, Any] | None, Exception | None]]] = set()
+    running: set[Future[tuple[str, dict[str, Any] | None, Exception | None]]] = set()
     with _ctrl_c(stop), ThreadPoolExecutor(max_workers=workers) as pool:
         while True:
             while len(running) < workers and not (failed or bug or stop.is_set()):
@@ -146,16 +157,22 @@ def _run_calls(
                 if crash:
                     bug = bug or crash
                     continue
-                row, error = future.result()
+                account_id, row, error = future.result()
                 if error:  # class and status only: a message could hold anything
                     status = getattr(error, "status_code", None)
-                    print(f"API error: {type(error).__name__} (status {status})")
+                    name = type(error).__name__
+                    notes.append(f"API error: {name} (status {status}) on account {account_id}")
                 if row is None:
                     failed = True
                     continue
                 save(row)
-                in_a_row = in_a_row + 1 if row["status"] == "error" else 0
-                failed = failed or in_a_row >= ERRORS_IN_A_ROW
+                errors = errors + 1 if row["status"] == "error" else 0
+                unscored = 0 if row["status"] == "ok" else unscored + 1
+                if unscored == UNSCORED_IN_A_ROW:
+                    notes.append(f"Stopping: {unscored} replies in a row without a score.")
+                failed = failed or errors >= ERRORS_IN_A_ROW or unscored >= UNSCORED_IN_A_ROW
+    for note in notes:
+        print(note)
     if bug:
         raise bug
     if stop.is_set():
@@ -190,6 +207,13 @@ def _at_least_one(text: str) -> int:
     return n
 
 
+def _zero_or_more(text: str) -> int:
+    n = int(text)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return n
+
+
 def main(
     argv: list[str] | None = None,
     env: Mapping[str, str] | None = None,
@@ -202,8 +226,18 @@ def main(
     ap.add_argument("--s", type=float, default=0.5)
     ap.add_argument("--n", type=int, default=5000)
     ap.add_argument("--model", default="claude-opus-5-5")
-    ap.add_argument("--limit", type=int, default=0, help="score only the first N test accounts")
-    ap.add_argument("--max-tokens", type=int, default=4000)
+    ap.add_argument(
+        "--limit",
+        type=_zero_or_more,
+        default=0,
+        help="score only the first N test accounts; 0 means all",
+    )
+    ap.add_argument(
+        "--max-tokens",
+        type=int,
+        default=4000,
+        help="limit on each reply's output tokens; thinking counts towards it",
+    )
     ap.add_argument("--effort", default=None, help="optional output_config effort level")
     ap.add_argument(
         "--no-fallbacks", action="store_true", help="disable server-side refusal fallbacks"
@@ -275,13 +309,17 @@ def main(
             todo = [x for x in test_ids if x not in latest or latest[x]["status"] in again]
 
             est_in = sum(approx_tokens(prompts[x]) for x in todo)
-            est_out = a.max_tokens * len(todo)  # upper bound
+            est_out = a.max_tokens * len(todo)  # every reply at the full limit
             est = (est_in * p["input_per_mtok"] + est_out * p["output_per_mtok"]) / 1e6
             print(
                 f"{len(todo)} accounts, ~{est_in:,} input tokens, <= {est_out:,} output tokens. "
                 f"{len(test_ids) - len(todo)} already saved."
             )
-            print(f"Estimated cost: up to {est:.2f} {unit}")
+            print(
+                f"Estimated cost: about {est:.2f} {unit}, with prompt {a.prompt_version}, "
+                f"fallbacks {'off' if a.no_fallbacks else 'on'}, max tokens {a.max_tokens}. "
+                "Output is counted at the full token limit, and SDK retries are not counted."
+            )
             if journal is None:
                 print("Dry run. Re-run with --yes to call the API.")
                 return 0

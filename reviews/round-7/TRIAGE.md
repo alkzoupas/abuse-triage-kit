@@ -18,10 +18,18 @@ A fresh Opus 5.6 session reviewed the code that a Sonnet 5.6 worker wrote, in it
 | 12 | README step 1 fails because the model has no price | accepted: the README says to add it first |
 | 13 | One account that always gets a 400 blocks the pass | accepted in part: the pass prints the account id. No such account is known |
 
-The reviewer also noted that `results/` is ignored by git, so the saved replies of a paid pass exist in one place only. The README will say to copy them.
+The reviewer also noted that `results/` is ignored by git, so the saved replies of a paid pass exist in one place only. The README now says to copy them.
+
+## Outcome
+
+The Sonnet 5.6 worker closed every accepted finding, test first. The coordinator read the diff and reran the checks below. The reviewer has not read the fixes.
+
+One limit stays: `--retry-failed` also stops after 20 replies in a row without a score. If the same accounts are refused every time, a retry cannot get past them. The replies and the bundle from before the retry are kept.
 
 ## Coordinator checks
 
-- `checks/accept42.py` was written from the brief before the code existed. It kills the pass at random points and counts what is asked twice.
-- `checks/real_sdk.py` runs the pass through anthropic 2.25.0 against a server on the same machine.
-- `checks/mutants42.py` plants bugs. The first tests missed 6 of 48, and now catch all.
+- `checks/accept42.py` was written from the brief before the code existed. It kills the pass at random points and counts what is asked twice. 41 tests, 0 failed.
+- `checks/real_sdk.py` runs the pass through anthropic 2.25.0 against a server on the same machine. 25 tests, 0 failed.
+- `checks/mutants42.py` plants bugs. The first tests missed 6 of 48. After the review it plants 66, and all are caught.
+- A pass whose replies are always cut off stopped after 22 calls with exit 1. Before the fixes it made 590 calls and exited 0.
+- The full report built from the saved results has the same bytes with the code before this story and after it.
