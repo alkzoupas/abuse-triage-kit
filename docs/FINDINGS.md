@@ -402,16 +402,29 @@ miss in 30 cells (table at the end).
 - The rules lead the sum of squared z-scores by 0.015 (0.006 to 0.025). That is small. With twice
   as many odd accounts, or with 100 flags, the sum of squared z-scores scored highest. The habit
   shares are invented, so the order of these two methods is not settled for other data.
-- The rules were written by someone who knew what was planted. Each habit was built so that it can
-  trip one of them. These two pull in opposite directions, and the test does not say by how much.
+- The rules were written by someone who knew what was planted. The rules aimed at the tested type
+  stayed on, so only the model had that type hidden. Each habit was built so that it can trip one of
+  the rules. The first two points favour the rules and the third works against them. The test does
+  not say by how much.
+- The rules do not lead on every type, and not when the model has trained on every type. Both are
+  shown below.
 - For account takeover the model's interval is wholly below random: it did worse than random picks.
   Other abuse took most of its flags, but that is not the whole story. With only ordinary accounts
   as competitors it still caught 10%, and random picks would catch about 11%.
-- Review ring is different. With only ordinary competitors the model caught 29%, against 11% in the
-  shared queue. So there, other abuse took flags that would have found it.
+- Review ring and scraping are different. With only ordinary competitors the model caught 29% of
+  review ring, against 11% in the shared queue. For scraping it was 17% against 10%. Random picks
+  would catch about 11% in that shorter queue, and both types are above it: by 0.174 (0.126 to
+  0.223) and 0.051 (0.020 to 0.082). So for these two, other abuse took flags that would have found
+  more of them.
+- Most second-step flags went to ordinary accounts. With a type hidden, 136 to 171 of the rules'
+  200 flags went to ordinary accounts with an odd habit, depending on the type.
+- Promo abuse only just counts as better than random. The low end of its interval is 0.004, and
+  nothing corrects for testing six types.
 - "Better than random" is a low bar. The best type is at about 20%.
 - One generator, no correction for several comparisons, no LLM.
 - The code was written and reviewed by Claude models only.
+- Comparisons in this section that the declaration did not name were picked after the result was
+  known. They carry no verdict.
 
 ### Question 1: which free second method is strongest? (verdict)
 
@@ -438,6 +451,12 @@ Added recall by type, in the main run:
 | scraping | 0.102 (0.083 to 0.121) | 0.166 (0.135 to 0.196) | 0.833 (0.812 to 0.854) | 0.749 (0.723 to 0.775) | 0.795 (0.772 to 0.817) | 0.086 (0.062 to 0.109) |
 | card testing | 0.147 (0.127 to 0.166) | 0.242 (0.207 to 0.276) | 0.757 (0.731 to 0.782) | 0.738 (0.712 to 0.764) | 0.747 (0.723 to 0.771) | 0.144 (0.113 to 0.175) |
 | template operator | 0.205 (0.161 to 0.249) | 0.286 (0.229 to 0.344) | 0.172 (0.147 to 0.198) | 0.322 (0.280 to 0.364) | 0.321 (0.286 to 0.357) | 0.201 (0.169 to 0.232) |
+
+The rules do not lead on every type. They lead the sum of squared z-scores on account takeover,
+scraping and card testing. On template operator they added 0.149 (0.117 to 0.181) less than the sum
+of squared z-scores and 0.150 (0.114 to 0.185) less than IsolationForest. On promo abuse this run
+does not separate them from the sum of squared z-scores, and on review ring it does not separate
+them from more model flags.
 
 ### Question 2: does the model beat random with relatives hidden? (verdict)
 
@@ -557,6 +576,10 @@ Here nothing is hidden from the model, and recall counts all abusive accounts to
 | 200 flags, half the odd accounts | 0.824 (0.813 to 0.834) | 0.074 (0.068 to 0.080) | 0.043 (0.039 to 0.048) | 0.052 (0.046 to 0.057) | 0.080 (0.073 to 0.087) | 0.020 (0.019 to 0.022) |
 | 200 flags, twice the odd accounts | 0.775 (0.766 to 0.783) | 0.043 (0.039 to 0.048) | 0.043 (0.037 to 0.048) | 0.047 (0.041 to 0.053) | 0.103 (0.096 to 0.110) | 0.026 (0.025 to 0.027) |
 
+The order changes here. When nothing was hidden from the model, letting it flag more added the most
+abuse in every row. In the main run it added 0.033 (0.026 to 0.040) more than the rules. So the
+verdict on question 1 is about abuse the model was not trained on.
+
 ### How far one measure goes on its own (no verdict)
 
 This is from check B, on development seeds 101 to 103, so it has no interval. For each type it
@@ -573,6 +596,9 @@ the seeds picked different measures, all are named.
 | scraping | `max_views_10min`, `median_gap_s` | 0.956 (0.933 to 0.967) | `events_per_session` | 0.453 (0.421 to 0.514) |
 | card testing | `n_payment_attempt`, `max_failed_payments_1h` | 0.853 (0.787 to 0.906) | `n_failed_payments`, `n_payment_attempt` | 0.880 (0.846 to 0.903) |
 | template operator | `reviews_without_purchase` | 0.751 (0.740 to 0.771) | `n_profile_update` | 0.536 (0.460 to 0.600) |
+
+Card testing did not get harder by this measure: 0.853 on standard data and 0.880 on messy data. The
+other five types did.
 
 | measure | what it counts for one account |
 |---|---|

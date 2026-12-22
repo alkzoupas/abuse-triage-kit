@@ -20,3 +20,7 @@ Code reviewed: `8be04c3..03c11aa`, written by Sonnet 5.6 workers. Reviewer: a fr
 ## After the fixes
 
 All five findings are closed. `accept41b.py` compares dev runs from before and after: 2,554 old values, 0 changed. It also checks the new flag records in 4,590 ways, with 0 bad. The full suite passed: 494 tests, in parts, with the demo. The reviewer has not read the fixes.
+
+## Closing check
+
+The same reviewer read the fixes, the result and the write-up at `dd98c56`. All five findings are closed, and nothing puts the run in doubt. It asked for six changes to `docs/FINDINGS.md`, because a reader could take the rules' win too widely. All six are applied. `check_closing_numbers.py` recomputes every new number, and all match. The coordinator added two sentences: on which types the rules do lead, and that these comparisons were picked after the result was known. The reviewer has not read those two.

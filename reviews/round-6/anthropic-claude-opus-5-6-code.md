@@ -100,3 +100,79 @@ All Python ran with `PYTHONPATH` set to this worktree's `src`, or to a scratch c
 My first guard script never ran, because the git guard blocked its `git checkout` of files in a scratch clone. I used a separate clone for each experiment instead and reverted nothing. An earlier Ctrl-C attempt was invalid because the shell had set the background job to ignore the signal. The table shows the repeat.
 
 Before the run, save the flag composition and training counts (finding 1), confirm that the dev numbers are unchanged, and commit.
+
+## Closing check
+
+Read at `dd98c56`, with the run at `5789010`. All five findings are closed and none of the fixes puts the run in doubt. I found no false number in the write-up. `docs/FINDINGS.md` needs changes 1 to 3 below before it goes public, because without them an outsider can take the verdict on the rules too widely. Changes 4 to 6 are smaller.
+
+### 1. The fixes
+
+| finding | state | evidence |
+|---|---|---|
+| 1. What took the flags | closed | `flags`, `train_counts`, `test_counts` and `data_sha256` are saved. In the 40 main data sets, flags per group add up to the budget, and the flags on each type equal its recall exactly. |
+| 2. Second run overwrites | closed | `os.link` fails if the file exists, and the temporary name holds the process id. |
+| 3. No cause for a late failure | closed | File, line and function are printed, without the message. |
+| 4. Files outside check B's hash | closed | `changed_since` compares `detectors/rules.py` and `schema.py` with check B's commit. `check_b.py` is unchanged and the hash in the result is the one I verified. |
+| 5. Brackets unexplained | closed | "Each number: mean (95% interval)." stands above the table. |
+
+- On dev seed 101, at s = 0.5 and s = 0, every field that existed before the fixes has exactly the same value after them.
+- Neither `src` nor `tests` changed between `5789010` and `dd98c56`. The result file's SHA-256 matches the one in `evidence/harder_data/README.md`.
+- The result has 160 data sets with 160 different fingerprints, a clean commit, and a run of 2 minutes 20 seconds. I recomputed the question 1 differences from the per-data-set numbers and they match. The null control has no miss.
+
+### 2. The README section
+
+It is the right text for this outcome: valid, one method in the bar, three types better than random and three not. The saved `readme` text is in `README.md` word for word. The other changed README lines are fine. I saw only the file names of rounds 3 to 5, so I did not verify the statement about who reviewed them.
+
+### 3. Changes to docs/FINDINGS.md
+
+The new numbers come from the per-data-set values in `results.json`, with the same t-interval. They were chosen after seeing the results and carry no verdict.
+
+**Change 1. Wrong belief: "after any model, the rules are the best second step."** Source: "**Verdict:** the rules are the bar a later language-model reviewer has to beat." The section "The model trained on every type" shows the opposite order in all five rows and no sentence says so. Add after that section's table:
+
+> The order changes here. When nothing was hidden from the model, letting it flag more added the most abuse in every row. In the main run it added 0.033 (0.026 to 0.040) more than the rules. So the verdict on question 1 is about abuse the model was not trained on.
+
+**Change 2. Wrong belief: "the rules are strongest on every type."** Source: "No other method is in the bar, because the rules' lead over each one is wholly above 0." That holds for the six-type mean only. Add after the "Added recall by type, in the main run" table:
+
+> The rules do not lead on every type. On template operator they added 0.149 (0.117 to 0.181) less than the sum of squared z-scores and 0.150 (0.114 to 0.185) less than IsolationForest. On promo abuse this run does not separate them from the sum of squared z-scores, and on review ring it does not separate them from more model flags.
+
+**Change 3. Wrong belief: "the rules faced unseen abuse, as the model did."** Source: "The rules were written by someone who knew what was planted." It does not say that the rules aimed at the tested type stayed on. In "Read the verdicts with these", replace
+
+> - The rules were written by someone who knew what was planted. Each habit was built so that it can
+>   trip one of them. These two pull in opposite directions, and the test does not say by how much.
+
+with
+
+> - The rules were written by someone who knew what was planted. The rules aimed at the tested type stayed on, so only the model had that type hidden. Each habit was built so that it can trip one of the rules. The first two points favour the rules and the third works against them. The test does not say by how much.
+
+**Change 4. Wrong belief: "review ring is the only type that the shared queue hid", and "the model cannot find scraping".** Source: "Review ring is different." Scraping also misses in the shared queue and beats random when only ordinary accounts compete. Replace that bullet with
+
+> - Review ring and scraping are different. With only ordinary competitors the model caught 29% of review ring, against 11% in the shared queue. For scraping it was 17% against 10%. Random picks would catch about 11% in that shorter queue, and both types are above it: by 0.174 (0.126 to 0.223) and 0.051 (0.020 to 0.082). So for these two, other abuse took flags that would have found more of them.
+
+**Change 5. Two things the result shows and the text does not say.** Add to "Read the verdicts with these":
+
+> - Most second-step flags went to ordinary accounts. With a type hidden, 136 to 171 of the rules' 200 flags went to ordinary accounts with an odd habit, depending on the type.
+> - Promo abuse only just counts as better than random. The low end of its interval is 0.004, and nothing corrects for testing six types.
+
+**Change 6. Wrong belief: "every type became harder to spot with one measure."** Add after the PR-AUC table in "How far one measure goes on its own":
+
+> Card testing did not get harder by this measure: 0.853 on standard data and 0.880 on messy data. The other five types did.
+
+### 4. Checked, no change needed
+
+- Account takeover: "it did worse than random picks" is supported (-0.053, interval -0.063 to -0.043). The comparison of 10% with 11% is worded without a claim, which is right. That interval includes no difference (-0.032 to 0.003).
+- The rules' lead over squared z-scores is correctly called small and unsettled. They were ahead in 28 of 40 data sets.
+- The five expectations, the check B summary and the null control text are true.
+- `evidence/harder_data/README.md`: every statement holds.
+
+### 5. Not checked
+
+- Table rows, beyond the values quoted here, because the coordinator's script covers them.
+- No eval seed was generated. The saved fingerprints were not compared with regenerated data.
+
+| command | exit | result |
+|---|---|---|
+| `an.py` (recomputation from `results.json`) | 0 | values quoted above |
+| `new.py` (dev seed 101, before and after the fixes) | 0 | `old fields unchanged [True, True]` |
+| `pytest tests/test_harder_data.py --deselect <the sealed-seed worker test>`, in a scratch clone of `dd98c56` | 0 | `102 passed, 1 deselected in 53.23s` |
+
+Make changes 1 to 3 in `docs/FINDINGS.md` before publishing. The run and the README section stand as they are.
