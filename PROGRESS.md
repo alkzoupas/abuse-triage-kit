@@ -7,7 +7,8 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 
 Outcome: the takeover feature and the oracle recognise a login from a new device when failed
 logins from that device came first. Found in the round 2 review (`reviews/round-2/REVIEW.md`).
-Status: fixed on `alkzoupas/story34-takeover-feature`. Code review pending (`reviews/round-3/`).
+Status: done on `alkzoupas/story34-takeover-feature`, fix in 2be9ee4. The code review found the fix
+correct. Its documentation and test gaps are closed, and two older quirks wait (`reviews/round-3/TRIAGE.md`).
 Built by a Sonnet 5.6 worker, checked by the coordinator (Opus 5.6). Published numbers are
 unchanged and belong to commit 889d349 and earlier. The report was not rebuilt.
 
@@ -16,9 +17,10 @@ unchanged and belong to commit 889d349 and earlier. The report was not rebuilt.
 | Feature and oracle match a reference written before the fix | `reviews/round-3/checks/accept34.py`, seeds 101, 102, 103 | 0 | 0 mismatches in 4,000 random timelines per seed | PASS |
 | Only the takeover column changes | same check, base 889d349 | 0 | one column changed on each seed | PASS |
 | The feature fires on takeovers | same check | 0 | takeover 0% to 40%, 41%, 45%, benign unchanged (0.56%, 0.44%, 0.33%) | PASS |
-| The new tests notice planted bugs | `reviews/round-3/checks/mutants.py` | 0 | 9 of 9 caught (6 of 9 before four tests were added) | PASS |
+| The new tests notice planted bugs | `reviews/round-3/checks/mutants.py` | 0 | 13 of 13 caught, including the reviewer's four survivors that were in scope | PASS |
+| Independent code review | `reviews/round-3/anthropic-claude-opus-5-6-adversarial.md` | n/a | FIX-THEN-SHIP, documentation only. Findings 1 and 3 closed, except the dated amendment, which is Part A of the story 35 draft | PASS |
 | Lint and types | `make lint`, `make typecheck` | 0, 0 | All checks passed! Success: no issues found in 37 source files | PASS |
-| Full suite | `pytest --ignore=tests/test_demo.py` and `pytest tests/test_demo.py` | 0, 0 | 173 passed in 65.97s, 1 passed in 143.63s | PASS |
+| Full suite | `pytest --ignore=tests/test_demo.py` and `pytest tests/test_demo.py` | 0, 0 | 177 passed in 63.52s, 1 passed in 128.03s | PASS |
 
 Known and unchanged: an owner who mistypes a password on a new device, logs in and changes their
 profile within an hour now fires the feature. The oracle uses "under an hour", the feature "an hour
@@ -28,7 +30,12 @@ or less".
 
 Outcome: a declared comparison of the LLM second stage with a free outlier score, ready for the owner
 to approve or change. Draft: `docs/AMENDMENT-DRAFT-outlier-baseline.md`.
-Status: drafted, design review pending. No baseline code exists and nothing has run on seed 9001.
+Status: redrafted after the round 3 design review (BLOCK, ten findings, `reviews/round-3/TRIAGE.md`).
+The reviewer's closing check says APPROVABLE, and its two wording fixes are in. Waiting for the owner's
+decision. The code for the seed 9001 run does not exist, and no second stage or outlier score has run on
+seed 9001 since the fix. Correction: an earlier version of this entry said nothing had run on seed 9001.
+The demo test scores every detector on the eval seeds in a temporary folder, so it did so with the fixed
+feature. Nobody opened that output.
 
 ## Story 33 integration phase 1 accepted
 

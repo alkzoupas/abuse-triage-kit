@@ -186,3 +186,55 @@ No problem found in these:
 - The test suite, and `tests/test_takeover_feature.py`, which another worker was editing.
 - The simulations treat accounts as independent, which fits these two types (one account per unit) but not the group families.
 - The scripts were scratch files outside the repo and are not kept with this review.
+
+## Closing check
+
+Verdict: APPROVABLE
+
+All ten findings are closed. Two small wording fixes remain, with exact text below. Make both before the text is appended. Neither changes the comparison, the pass rule or the code list.
+
+I read the whole rewritten draft (159 lines), `tests/test_demo.py`, `src/triage_kit/demo.py`, the parts of `run_eval.py` they call, and the coordinator's `checks/verify_squared_z.py`. I ran no detector, no demo test and nothing on an eval seed, and opened no demo output. Line numbers refer to `docs/AMENDMENT-DRAFT-outlier-baseline.md` unless another file is named.
+
+### The ten findings
+
+| finding | status | where |
+|---|---|---|
+| 1. One forest stood for "a free outlier score" | closed | `:20-23` two primary scores, `:29-30` the LLM must beat both, `:59-61` methods named |
+| 2. Unreachable outcomes not stated | closed | `:47`, and in the README at `:63-65` (see fix 1) |
+| 3. Forced false sentence, or none | closed | `:45` tenth outcome, `:71` its sentence |
+| 4. README text unclear, disclosure missing | closed | `:53` introduction, `:59-61` budget stated, `:69` LLM results already known, `:73` correction, `README.md:79-81` label on old table and bullets |
+| 5. Code gaps not listed | closed | `:86-96`. Both SHA-256 values match the files in `evidence/` |
+| 6. Power figures | closed | `:123-131` |
+| 7. "Neither" included stage 1 catches | closed | `:82` |
+| 8. No home for secondary results | closed | `:84` |
+| 9. Row order | closed | `:22`. The secondary fit is gone |
+| 10. Stale expectation | closed | `:111-117`, `:144-147` |
+
+### Small fixes to make
+
+**Fix 1. The "fewer than 4" sentence can be false in an edge case** (`:63-65`). The trigger is a count of missed accounts, but the sentence claims a share: "nearly every account". If the refit left only 6 accounts for the second step and the LLM missed 3, the sentence would print and be false. It would also say the test "could show the LLM ahead", which needs at least 4 accounts to have reached that step. At the published counts (0.1 of 37 and 2 of 30) it is true. This wording is true whenever the trigger holds. Replace lines 63 to 65 with:
+
+```text
+The next sentence follows for a type where the LLM missed fewer than 4 of the accounts that reached the second step. Missed means the sum of r(1-p) over the type's accounts, as defined under the overlap. It is left out if an outlier score is ahead for that type. It is printed once per type.
+
+> For [type], the LLM missed fewer than 4 of the accounts that reached this step. So this test could hardly have shown an outlier score ahead.
+```
+
+**Fix 2. The demo test bullet is true but incomplete** (`:16`). The test runs `triage_kit.demo` in a temporary folder (`tests/test_demo.py:26-28`), and the demo runs `run_eval` on seed 9001 and the replication seeds (`src/triage_kit/demo.py:43-58`). `evaluate` trains and scores every detector on every split, not only stage 1 and the rules. It also scores the oracle and saves precision and recall at 50 flags. The bullet is right that no second stage and no outlier score is computed: the demo calls neither. Replace the whole bullet with:
+
+```text
+- Seed 9001 has already been scored with the fixed feature, without anyone reading the result. The test suite runs `make demo` in a temporary folder. That trains and scores every detector in the kit on the eval seeds, including stage 1, the rules and the oracle, and writes their metrics, including recall at 50 flags, to that folder. It ran at least three times after the fix. It computes no second stage and no outlier score. Its logs show only that the test passed, and nobody opened its output.
+```
+
+I could not verify "at least three times", "without anyone reading the result" or "nobody opened its output" from the code. Those rest on the coordinator's word.
+
+### Points checked, no defect found
+
+- **One interval above 0 and the other below:** the "outlier score ahead" rule wins (`:29`), so sentence O names only the score that beat the LLM. That is true. The LLM's lead over the other score still appears in the README, because every difference is printed (`:67`).
+- **Coverage:** the three results are exhaustive and exclusive, and the nine rows cover every pair. The tenth outcome covers a run that stops.
+- **Sentence N:** true when the LLM beats one score and not the other, and when a score has the higher point estimate without a clear interval.
+- **Overlap formulas:** the five parts add up to 1 per account, and "LLM only" minus "score only" equals a - b. So the counts in the README agree with the printed difference. Checked by algebra and on random shares.
+- **README introduction:** true for all nine outcomes. It is not used for the tenth.
+- **Rules 4 to 6 with the tenth outcome:** no path leaves a choice. A bug that touches the primary numbers leads to the tenth outcome, and any other bug is reported.
+- **Dev numbers:** the takeover and card testing values match my first pass. The means 0.679 and 0.931 are right. My 0.678 and 0.930 were averages of rounded values. I did not recompute the scraping row.
+- **Can it run as written:** yes, once the seven code items at `:90-96` exist. Data order is the same whether accounts come from memory or from disk (`src/triage_kit/schema.py:146-187`), so the forest should reproduce its dev values with the same package versions.

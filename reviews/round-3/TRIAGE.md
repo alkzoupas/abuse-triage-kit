@@ -53,3 +53,10 @@ second-stage ones. The oracle uses "under an hour" where the feature uses "an ho
 | 7 to 10 | Overlap count, where results go, row order, old expectation | Yes | Fixed in the text |
 
 Finding 1 corrects this coordinator's own round 2 advice, which proposed IsolationForest alone.
+
+## Closing check of the redraft: APPROVABLE
+
+The same reviewer read the rewritten draft and marked all ten findings closed. It gave two exact wording
+fixes, and both are applied. One is the "fewer than 4" README sentence. The other is a fuller account of
+what the demo test computes on the eval seeds. The reviewer could not confirm from the code that nobody read the demo output.
+That rests on the coordinator's word.
