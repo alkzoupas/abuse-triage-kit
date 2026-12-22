@@ -35,3 +35,7 @@ The half widths use the spread of three dev seeds, so they are rough. Coverage u
 ## Checked beyond the review
 
 The reviewer did not compute the template oracle with power browsers. It stays at 0.993 to 0.999.
+
+## Closing check
+
+The same reviewer read the revision (`f28801a`) and called it approvable after eight edits with exact text. All eight are applied. The most important one says exactly how a habit session starts, because two people could have built different data from the shorter text. The coordinator added three small clarifications of the same kind: distinct coupon codes, ordinary listing text, and where popular listings come from. The reviewer has not read those three or the applied edits.

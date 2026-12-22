@@ -18,16 +18,16 @@ Approved by the owner on [DATE, to be filled at approval]. Round 2 showed the da
 
 #### A. Odd ordinary accounts
 
-New opt-in `benign_mode = "messy"`. Each account draws habits before abuse code runs, seeded by data set and account id, so s = 0 gives equal rates. Habit sessions start at a uniform time from signup to the last day, usual device and IP. U(a..b) is a uniform whole number, s is seconds. All are invented.
+New opt-in `benign_mode = "messy"`. Each account draws each habit independently before abuse code runs, seeded by data set and account id, so s = 0 gives equal rates. Habit sessions are appended after the ordinary ones, so the signup session stays first and thinning treats habits as later sessions. Unless stated, they start at a uniform time from signup to one day before the end, on the first device and home IP. Each opens with a successful login: after the failures for passwords, 10 s before the first code for coupons. A new phone is used for the whole session. Unstated gaps use `benign._gap`. Popular listings come from `World.draw_listing`. U(a..b) is a uniform whole number, s is seconds. All are invented.
 
 | habit, share | added | cue | rule: expected, passes |
 |---|---|---|---|
 | forgotten password, 5% | U(3..12) failed logins U(10..60) s apart, success. 30% on a new phone, half of those then a profile update U(20..300) s later | one IP | `failed_login_burst`: .50, .40 to .60 |
-| expired card, 3% | view, one amount LogNormal(log 30, 0.8), U(2..8) declines U(20..120) s apart, 70% then buy | ordinary amount | `declined_payment_burst`: .71, .61 to .81 |
-| power browser, 2% | U(1..3) sessions of U(50..250) popular views, gaps LogNormal(log 2 s, 0.9), at least 1 s. 30% buy | uneven timing | `page_velocity`: .97, ≥.90 |
-| bought elsewhere, 3% | U(2..4) sessions, each a five-star review of a popular listing, one ordinary clause | own listings | `reviews_without_purchase`: 1.0, ≥.95 |
-| coupon hunter, 5% | U(2..4) codes, first U(30..600) s after signup, then U(30..180) s apart. 20% referral codes, 80% accepted | weak | `promo_codes_at_signup`: 1.0, ≥.95 |
-| bulk seller, 2% | U(3..6) sessions of U(30..60) listings U(45..75) s apart, price LogNormal(log 40, 0.9) | no shared script | `machine_steady_pace`: .8, ≥.60 |
+| expired card, 3% | view, one amount LogNormal(log 30, 0.8), U(2..8) declines U(20..120) s apart, 70% then succeed at the same amount and buy | ordinary amount | `declined_payment_burst`: .71, .61 to .81 |
+| power browser, 2% | U(1..3) sessions of U(50..250) popular views, gaps LogNormal(log 2 s, 0.9), at least 1 s. 30% of sessions end in one purchase, amount LogNormal(log 30, 0.8) | uneven timing | `page_velocity`: .97, ≥.90 |
+| bought elsewhere, 3% | U(2..4) sessions, each a view and five-star review of one popular listing, text one `REVIEW_CLAUSES` entry | own listings | `reviews_without_purchase`: 1.0, ≥.95 |
+| coupon hunter, 5% | U(2..4) distinct codes, first U(30..600) s after signup, then U(30..180) s apart. 20% referral codes, 80% accepted | weak | `promo_codes_at_signup`: 1.0, ≥.95 |
+| bulk seller, 2% | U(3..6) sessions of U(30..60) listings U(45..75) s apart, ordinary text, price LogNormal(log 40, 0.9) | no shared script | `machine_steady_pace`: .8, ≥.60 |
 
 #### B. Check before any detector runs
 
@@ -71,7 +71,7 @@ Estimated run time: minutes (6 seconds a data set on standard dev data, without 
 
 #### F. Questions
 
-**1. Which free second stage must a later LLM beat?** A method's value is its added recall averaged over the six types. The leader has the highest mean. The bar is the leader plus every method except random where the interval of leader minus method is not wholly above 0. If no method's interval against random is wholly above 0, no method beat random.
+**1. Which free second stage must a later LLM beat?** A method's value is its added recall averaged over the six types. The leader has the highest mean, random excluded. The bar is the leader plus every method except random where the interval of leader minus method is not wholly above 0. If no method's interval against random is wholly above 0, no method beat random and the bar is random.
 
 **2. Does stage 1 beat random with relatives hidden?** Random is 200 over the data set's test accounts, about 0.10. A type is better than random if the interval of recall minus random is wholly above 0, else not better.
 
@@ -79,13 +79,18 @@ Estimated run time: minutes (6 seconds a data set on standard dev data, without 
 
 **No valid result**, even after publication, if the null control fails, the run stops for good, or a bug affects primary numbers, labels, folds or flags.
 
-Without a verdict: the messy run at s = 0.5 with habit shares halved and doubled, 100 and 400 flags, and all-abuse recall from the all-types model.
+Reported without a verdict:
+
+- the same 40 eval seeds at s = 0.5 with all habit shares halved, then doubled
+- 100 and 400 flags
+- all-abuse recall from the all-types model
+- stage-1 recall at 200 flags with the same model when only T and benign accounts are ranked
 
 #### G. README text
 
 New section "Harder data", older tables kept:
 
-> We made our synthetic data harder and tested on it. A data set here is one freshly generated marketplace of 5,000 made-up accounts. We used 40, all from one generator, so they share its assumptions. We gave some ordinary accounts odd habits, such as browsing very fast. We chose these habits so that each one trips one of our hand-written rules, so this data is harder on the rules than on the other methods. All abuse types compete for one review queue. A model flags 200 accounts, then a free second method flags 200 of the rest. To test a type of abuse, we left it and similar types out of the model's training. No language model has been run on this data.
+> We made our synthetic data harder and tested on it. A data set here is one freshly generated marketplace of 5,000 made-up accounts. We used 40, all from one generator, so they share its assumptions. We gave some ordinary accounts odd habits, such as browsing very fast. We chose these habits so that each one can trip one of our hand-written rules, so this data is harder on the rules than on the other methods. All abuse types compete for one review queue. A model flags 200 accounts, then a free second method flags 200 of the rest. To test a type of abuse, we left it and similar types out of the model's training. No language model has been run on this data.
 
 For a valid result, one of:
 
@@ -98,9 +103,9 @@ Next: "With half as many odd accounts the highest-scoring second method was [X],
 Then: "Picking 200 accounts at random would catch about [R]% of any type. A low figure can also mean that other abuse took the flags." Then each that has a type:
 
 - "In the shared queue, the model did better than random picks on [types with percentages]."
-- "In the shared queue, the model did not do better than random picks on [types with percentages]."
+- "In the shared queue, this test did not show the model doing better than random picks on [types with percentages]."
 
-For types whose best messy column averages 0.80 or more in check 2: "One simple measure still separates [types] well."
+For types whose best messy column in check 2, taken per seed and then averaged over the three seeds, is 0.80 or more: "One simple measure still separates [types] well."
 
 A table gives stage-1 recall, recall with only ordinary competitors and each method's added recall, with intervals. Methods are "IsolationForest", "the sum of squared z-scores", "the hand-written rules" and "letting the model flag more".
 
@@ -131,15 +136,14 @@ One eval run, with commit and package versions recorded, published whatever it s
 Relative-free folds, 200 flags, mean of three seeds:
 
 - Stage-1 recall: takeover 0.09, review ring 0.15 (0.00, 0.04, 0.40), promo 0.12, scraping 0.09, card testing 0.17, template 0.19.
-- Added recall over six types: rules 0.71 to 0.75, squared z 0.65 to 0.66, IsolationForest 0.62 to 0.66, more of stage 1 0.12 to 0.15.
+- Added recall over six types: rules 0.70 to 0.75, squared z 0.65 to 0.66, IsolationForest 0.62 to 0.66, more of stage 1 0.12 to 0.15.
 
-Round 2 showed old-fold results at 50 and 200 flags. Nothing has run on messy data or eval seeds. Expected: card testing and template better than random, takeover, scraping and ring not, promo open. Rules may stay in the bar.
+Round 2 showed old-fold results at 50 and 200 flags. Nothing has run on messy data or eval seeds. Expected: card testing and template better than random, takeover, scraping and ring not, promo open.
 
 #### K. Power, limits
 
 Rough half widths at 40, from three dev seeds: stage-1 recall 0.01 to 0.02 for most types and 0.07 for review ring, six-type differences under 0.01. Messy data may spread more. With lumpy results like ring's, 95% intervals cover about 90% to 94%.
 
-- We chose these habits so that each one trips one of our hand-written rules, so this data is harder on the rules than on the other methods.
 - Declines alone still mostly give card testing away.
 - One Claude-written generator, no multiplicity correction.
 

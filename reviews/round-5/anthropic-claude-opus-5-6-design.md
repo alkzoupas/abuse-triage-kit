@@ -109,3 +109,57 @@ From the owner's request and the coordinator's paraphrase:
 - The 200-per-stage figures under "What is already known" (such as 91% and 92% for takeover) use the old folds. I did not reproduce them. The figures cited from round-2 findings 3, 5 and 6 match that file.
 - The question 1 and 2 simulations use assumed catch rates, a correlation of 0.6 between methods and 0.5 within groups, and dev-seed counts.
 - Tests, lint and type checks were not run, since no code changed.
+
+## Closing check
+
+Verdict: APPROVABLE AFTER LISTED EDITS. There are eight edits, and none changes the design. Line numbers here refer to the revised draft. I read the two scripts, reran them on dev seeds 101 to 103, and ran one short simulation. No messy dataset was built.
+
+### Earlier findings
+
+| finding | status | line |
+|---|---|---|
+| 1. Scraping oracle | closed: 1.000 with browsers added on all three seeds | 36, 118 |
+| 2. Tilt against the rules | closed, my wording needs edit 7 | 8, 88, 142 |
+| 3. Unstable models | closed: the spread between datasets is now in the interval | 68 |
+| 4. Two README sentences | closed | 74, 94, 100 |
+| 5. LLM on one seed | closed | 62 |
+| 6. Near-random recall | partly: the new "not better" sentence claims too much, edit 5 | 76, 98, 101 |
+| 7. Check 2 | closed, one average is undefined, edit 6 | 37, 103, 143 |
+| 8. Coupon timing | closed, but it opens an ambiguity, edit 1 | 29 |
+| 9. Marker rule | closed | 45, 54 |
+| 10. Open procedure | closed: accounts, miss and void rule are named. The dev null run is gone, which is acceptable | 34, 78 |
+| 11. Silent failures | closed | 121, 123 |
+| 12. Power | closed: replaced by half widths that the script reproduces | 140 |
+| Question 8. Habit shares | partly: the rerun does not name its seeds, edit 4 | 82, 96 |
+
+Check 1 should now pass. With the matching habit, or browsers for template, takeover, ring, scraping and card testing score 1.000 and template at least 0.993. Promo keeps its chance of about 3% of failing on at least one seed.
+
+### Is the t-interval right?
+
+Yes. The 40 values are independent, and the spread between them is what the questions ask about.
+
+- **Question 2:** for ring-like lumpy values, the lower end lies above the true mean 1.1% of the time, where 2.5% is nominal. So a false "better than random" is rarer than stated. The upper end misses 5.0% of the time, which matters less because "not better" is no longer a claim after edit 5.
+- **Bar rule:** choosing the leader from the same 40 values does little harm. With three equal methods, a given one is wrongly dropped about 4% to 5% of the time. When one method is truly best by 0.005 or more, it is dropped less than 1% of the time.
+- **Small gaps:** half widths are under 0.01 on dev data, so a method can leave the bar over a gap of about one point. The table shows the size.
+
+### New problems and exact edits
+
+1. **Line 21, habit sessions are underdefined.** The cut lost independence, the logins, unstated gaps, and what thinning does. Coupons can now start before the signup session: 47% do in simulation. `thin_sessions` always keeps the first session. So sorting by time or appending gives different abusive accounts at s = 0.5. "Usual device" is also unclear for the 30% of accounts with two. Replace "Each account draws habits before abuse code runs, seeded by data set and account id, so s = 0 gives equal rates. Habit sessions start at a uniform time from signup to the last day, usual device and IP." with:
+   > Each account draws each habit independently before abuse code runs, seeded by data set and account id, so s = 0 gives equal rates. Habit sessions are appended after the ordinary ones, so the signup session stays first and thinning treats habits as later sessions. Unless stated, they start at a uniform time from signup to one day before the end, on the first device and home IP. Each opens with a successful login: after the failures for passwords, 10 s before the first code for coupons. A new phone is used for the whole session. Unstated gaps use `benign._gap`.
+2. **Lines 26 to 28, purchases and reviews.** "30% buy" can mean per account or per session, and it moves `browse_never_buy`. Line 27: "30% of sessions end in one purchase, amount LogNormal(log 30, 0.8)". Line 26: "70% then succeed at the same amount and buy". Line 28: "each a view and five-star review of one popular listing, text one `REVIEW_CLAUSES` entry".
+3. **Line 74, random could be the leader, and the bar is undefined when nothing beats random.** Replace "The leader has the highest mean." with "The leader has the highest mean, random excluded." Replace "no method beat random." with "no method beat random and the bar is random."
+4. **Line 82, the rerun and the benign-only recall.** Line 96 publishes the first and line 105 the second. Replace "the messy run at s = 0.5 with habit shares halved and doubled" with "the same 40 eval seeds at s = 0.5 with all habit shares halved, then doubled". Add "and stage-1 recall at 200 flags with the same model when only T and benign accounts are ranked".
+5. **Line 101, absence of evidence is stated as a fact.** An interval that contains 0 triggers "did not do better". Replace with: "In the shared queue, this test did not show the model doing better than random picks on [types with percentages]."
+6. **Line 103, the average is ambiguous.** Takeover's best column averages about 0.79, close to the 0.80 line. Replace "whose best messy column averages 0.80 or more in check 2" with "whose best messy column in check 2, taken per seed and then averaged over the three seeds, is 0.80 or more".
+7. **Line 88, "each one trips" is not true of every account.** The password habit fires its rule half the time by design. Replace "so that each one trips one of our hand-written rules" with "so that each one can trip one of our hand-written rules". This was my wording.
+8. **Line 134, one figure is wrong.** The rules' added recall is 0.704 to 0.753. Write "rules 0.70 to 0.75".
+
+**Words to cut in exchange:** line 142, which repeats line 88. The sentence "The runs should take minutes. This is an estimate." in line 11, which repeats line 70. "Rules may stay in the bar." in line 136.
+
+### README combinations
+
+With edits 3, 5 and 7, I found no combination of the question 1 sentence, the half-and-double sentence and the question 2 sentences that reads false. If no method beats random, the half-and-double sentence still holds, because it names only the highest scorer.
+
+### Not checked
+
+Behaviour on messy data, the run time with IsolationForest, and whether 40 eval datasets spread as the three dev ones do.

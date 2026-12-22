@@ -5,20 +5,29 @@ the audit trail. For the results, read [README.md](README.md) and [docs/FINDINGS
 
 ## Resume here (2026-12-22)
 
-- **State:** stories 34 to 37 are on `main` (37c3691), and CI passed. Story 38 is on
-  `alkzoupas/story38-readme-notes`, for the owner to merge.
-- **Next, proposed to the owner and not started:** harder data (folds that hide shared giveaways, messier
-  benign accounts, one mixed queue), which needs an amendment. Then the API pass fixes. Then a second
-  eval seed with new LLM scores, after a one-batch pilot and a token estimate. Details are in
-  `reviews/round-2/REVIEW.md`, findings 3 and 5 to 9.
+- **State:** stories 34 to 38 are on `main` (6122746), and CI passed.
+- **Open, waiting for the owner's approval:** story 39, the harder-data amendment, in
+  `docs/AMENDMENT-DRAFT-harder-data.md` on `alkzoupas/story39-harder-data`. Nothing may be built for it or
+  run on it before that.
+- **After story 39:** the API pass fixes, then new LLM scores under their own amendment, after a one-batch
+  pilot and a token estimate. Details are in `reviews/round-2/REVIEW.md`, findings 7 to 9.
 - **Environment:** `.venv` in the main checkout. The gitignored `results/` there is the only copy of the
   reviewer replies.
+
+## Story 39: harder data, amendment only (2026-12-22)
+
+Outcome: an amendment the owner can approve or change, for data on which a strong result means something.
+Status: draft reviewed and revised, not approved. No messy data exists and no eval seed was used.
+Drafted by a Sonnet 5.6 worker. A fresh Opus 5.6 reviewer blocked the first version, then found the revision
+approvable after eight exact edits, all applied (`reviews/round-5/`). The coordinator reproduced the main
+numbers on standard dev data (`reviews/round-5/checks/`) and changed the unit from three pooled datasets
+to 40 separate ones.
 
 ## Story 38: scraping caution and stale text (2026-12-22)
 
 Outcome: the README says that the 73% for scraping is unusual, and no text says that batch independence
 or the paired comparison is still to do.
-Status: done on `alkzoupas/story38-readme-notes`.
+Status: done and merged (6122746).
 
 | Criterion | Command | Exit | Summary | Result |
 | --- | --- | --- | --- | --- |
