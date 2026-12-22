@@ -20,7 +20,7 @@ from triage_kit.eval.run_eval import RunConfig
 from triage_kit.generator import FAMILIES
 
 RUN = "seed7_s0.50_n400"
-SUBAGENT_SHA256 = "b37d0cbf664d5a9d2bb212502ceec87e334c589bc8b6126835cb502df815e85e"
+SUBAGENT_SHA256 = "3c0ba04f5f117a914075161c41116564a4c02bba38266041007b12edd3aa7f7c"
 IDS = [f"a{i:03d}" for i in range(120)]
 EVENTS = b"made-up events\n"
 
@@ -89,8 +89,10 @@ def _main(*extra: str) -> int:
 
 
 def test_subagent_output_is_byte_identical_to_the_old_code() -> None:
-    _write("llm_bundle_subagent_org_m.json", scores=_scores(3))
-    _write("llm_bundle_subagent_org_m_v2.json", scores=_scores(5))
+    # every score is under 0.5, so an account with none (0.5 in this path) is flagged first
+    for name, step in (("org_m", 3), ("org_m_v2", 5)):
+        low = {a: 0.4 * v for a, v in _scores(step).items()}
+        _write(f"llm_bundle_subagent_{name}.json", scores=low)
     _api(complete=False)  # an API bundle beside them changes nothing
     path = Path("results") / RUN / "second_stage.json"
     assert _main() == 0

@@ -159,7 +159,11 @@ def test_journal_and_bundle_of_a_first_pass(
     assert (b["max_tokens"], b["effort"], b["fallbacks"]) == (4000, None, True)
     out = capsys.readouterr().out
     assert "6 asked" in out and "6 scored" in out and "100 in" in out and "10 out" in out
-    assert f"all {b['n_test']} test accounts" in out
+    n = b["n_test"]  # the projection is for all of them, at 1 and 5 USD per million tokens
+    assert (
+        f"Projected for all {n} test accounts: ~{100 * n:,} input tokens, "
+        f"~{10 * n:,} output tokens, ~{150 * n / 1e6:.2f} USD"
+    ) in out
     assert all("PLACEHOLDER" in line for line in out.splitlines() if "USD" in line)
 
 
@@ -241,9 +245,17 @@ def _edit(line: int, **changes: object) -> Callable[[list[str]], None]:
     return apply
 
 
+def _drop_effort(lines: list[str]) -> None:
+    settings = json.loads(lines[0])
+    del settings["effort"]
+    lines[0] = json.dumps(settings)
+
+
 @pytest.mark.parametrize(
     "damage,extra,named",
     [
+        (_drop_effort, (), "effort"),
+        (_edit(0, temperature=1), (), "temperature"),
         (lambda ls: ls.__setitem__(2, "{broken"), (), "line 3"),
         (lambda ls: ls.__setitem__(-1, "{broken"), (), "line 7"),
         (_edit(1, status="great"), (), "line 2"),
@@ -318,6 +330,26 @@ def test_workers_must_be_at_least_one(
 
 
 # -- hand-out and writing -----------------------------------------------------------------
+
+
+def test_a_crash_while_writing_the_bundle_leaves_the_earlier_one(
+    data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run(data_root, tmp_path, Client(), limit=3)
+    path = tmp_path / RUN / "llm_bundle_example-llm.json"
+    before = path.read_bytes()
+    write_text = Path.write_text
+
+    def half_then_die(self: Path, text: str, *a: Any, **k: Any) -> int:
+        if self.name.startswith("llm_bundle"):
+            write_text(self, text[: len(text) // 2])
+            raise OSError("disk full")
+        return write_text(self, text, *a, **k)
+
+    monkeypatch.setattr(Path, "write_text", half_then_die)
+    with pytest.raises(OSError, match="disk full"):
+        run(data_root, tmp_path, Client())
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("workers", [1, 3, None])
@@ -505,6 +537,10 @@ def test_provider_reports_model_fallback_and_tokens_of_every_attempt() -> None:
     got = AnthropicProvider(model="m", client=Client(lambda i, p: r)).complete("hi")
     assert (got.stop_reason, got.served_by, got.fell_back) == ("end_turn", "other-model", True)
     assert (got.tokens_in, got.tokens_out) == (220, 30)
+    r.usage.iterations = r.usage.iterations[:1]  # attempts listed, none of them a fallback
+    assert AnthropicProvider(model="m", client=Client(lambda i, p: r)).complete("hi").fell_back is (
+        False
+    )
     plain = reply()
     del plain.model
     plain.usage.iterations = None
@@ -522,8 +558,15 @@ def test_second_stage_reads_what_the_pass_wrote(
 
     monkeypatch.chdir(tmp_path)
     shutil.copytree(data_root / RUN, tmp_path / "data" / RUN)
-    client = Client(lambda i, p: reply(stop="refusal") if i == 1 else reply())
+    first = {1: reply(stop="refusal"), 2: APIConnectionError()}
+    client = Client(lambda i, p: first.get(i, reply()))
     run(tmp_path / "data", tmp_path / "results", client, "--workers", "1", limit=0)
+    # every account was asked, but one call failed: not complete
+    assert bundle(tmp_path / "results")["complete"] is False
+    with pytest.raises(SystemExit) as stop:
+        second_stage.run(5, 1.0, 1500, "example-llm", n_boot=5, reviewer="api")
+    assert stop.value.code == 2
+    run(tmp_path / "data", tmp_path / "results", Client(), limit=0)  # asks that one again
     out = second_stage.run(5, 1.0, 1500, "example-llm", n_boot=5, reviewer="api")
     d = json.loads(out.read_text())
     assert out.name == "second_stage_api_example-llm.json"
