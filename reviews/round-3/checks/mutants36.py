@@ -32,6 +32,12 @@ M = {
     "20 primary read from in-family": ('c["condition"] == "heldout")', 'c["condition"] == "in_family")'),
     "21 primary read at budget 100": ('cell["budgets"][str(K)]["pairs"]', 'cell["budgets"]["100"]["pairs"]'),
     "22 misses count only score-only": ('parts["second_only"] + parts["neither"]', 'parts["second_only"]'),
+    # Survivors named by the round 4 review.
+    "23 plain interval decides": ('cis = [by_score[s]["ci95"] for', 'cis = [by_score[s]["ci95_plain"] for'),
+    "24 below read from the lower end": ('by_score[s]["ci95"][1] < 0]', 'by_score[s]["ci95"][0] < 0]'),
+    "25 no-interval stop removed": ("if any(end is None for ci in cis for end in ci):", "if False:"),
+    "26 old values never added": ("    if st.cfg.name == EVAL_RUN:\n", "    if False:\n"),
+    "27 scores on the wrong accounts": ("{a: float(values[pos[a]]) for a in st.test_ids}", "{a: float(values[i]) for i, a in enumerate(st.test_ids)}"),
 }
 
 

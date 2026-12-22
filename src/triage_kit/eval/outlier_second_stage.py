@@ -208,12 +208,14 @@ def outlier_cell(
 
     n_units = min(len(pos_u), len(neg_u))
     s1_point = point[budgets[0], "random"]["stage1_recall"]
+    t1 = take_top_k(s1a, ones, k)
     out: dict[str, Any] = {
         "n": len(ya),
         "n_pos": int(ya.sum()),
         "n_pos_units": len(pos_u),
         "stage1_recall": _r(s1_point),
         "stage1_recall_ci95": _widened(s1_point, stage1, n_units)[1],
+        "stage1_boundary_tie": bool(np.any((t1 > 0.0) & (t1 < 1.0))),  # point estimate only
         "budgets": {},
     }
     for budget in budgets:
@@ -221,10 +223,15 @@ def outlier_cell(
         for name in scorers:
             est = point[budget, name]["added_recall"]
             plain, wide = _widened(est, added[budget, name], n_units)
+            diff = est - point[budget, "random"]["added_recall"]
+            vs_random = added[budget, name] - added[budget, "random"]
             stage2[name] = {
                 "added_recall": _r(est),
                 "added_recall_ci95_plain": plain,
                 "added_recall_ci95": wide,
+                "stage2_precision": _r(point[budget, name]["stage2_precision"]),
+                "diff_vs_random": _r(diff),
+                "diff_vs_random_ci95": _widened(diff, vs_random, n_units)[1],
             }
         pairs: dict[str, Any] = {}
         for first, other in LLM_PAIRS + RULE_PAIRS:
@@ -397,8 +404,8 @@ def compute(
     if llm is not None:
         result["primary"] = _primary(cells)
     old = ROOT / "evidence" / st.cfg.name / "second_stage.json"
-    if st.cfg.name == EVAL_RUN and old.exists():
-        add_old(cells, old)
+    if st.cfg.name == EVAL_RUN:
+        add_old(cells, old)  # raises if the file is gone: the eval run never skips it
     return result
 
 
@@ -438,6 +445,8 @@ def _check_eval(a: argparse.Namespace) -> tuple[Path, dict[str, dict[str, float]
     path = folder / OUTPUT_NAME
     if path.exists():
         raise Refused(f"{path} exists: the eval run is made once")
+    if not (folder / "second_stage.json").is_file():
+        raise Refused(f"{folder / 'second_stage.json'} is missing: no old values to compare")
     llm = {v: load_llm_scores(folder / name, digest) for v, (name, digest) in LLM_FILES.items()}
     return path, llm
 

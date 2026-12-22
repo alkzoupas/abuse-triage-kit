@@ -14,12 +14,14 @@ from typing import Any
 
 import numpy as np
 import pytest
+from sklearn.ensemble import IsolationForest
 
 from tests.conftest import make_dataset
-from triage_kit.detectors.features import FEATURE_NAMES
+from triage_kit.detectors.features import FEATURE_NAMES, feature_matrix
 from triage_kit.eval import outlier_second_stage as oss
 from triage_kit.eval import second_stage
-from triage_kit.eval.splits import make_splits
+from triage_kit.eval.splits import cell_ids, make_splits
+from triage_kit.generator import FAMILIES
 
 N = 800
 BOOT = 5
@@ -146,8 +148,6 @@ def test_squared_z_by_hand_with_a_zero_spread_column() -> None:
 
 
 def test_iforest_scores_and_their_mean() -> None:
-    from sklearn.ensemble import IsolationForest
-
     B = np.random.default_rng(0).normal(size=(60, 4))
     B[7] = 9.0
     B[:, 2] = 1.0
@@ -365,6 +365,7 @@ def _fake_repo(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(oss, "tree_changes", lambda: "")
     monkeypatch.setattr(oss, "git_commit", lambda: "abc123")
     monkeypatch.setattr(oss, "compute", _no_compute)
+    (evidence / "second_stage.json").write_text('{"cells": []}')
     return evidence
 
 
@@ -508,10 +509,13 @@ def test_cell_equals_cell_second_stage() -> None:
     y, s1, second, units = _toy()
     old = second_stage.cell_second_stage(y, s1, second, units, k=20, n_boot=60, seed=9)
     new = oss.outlier_cell(y, s1, second, units, k=20, budgets=(20, 40), n_boot=60, seed=9)
-    assert new["stage1_recall_ci95"] == old["stage1_recall_ci95"]
+    for key in ("stage1_recall", "stage1_recall_ci95", "stage1_boundary_tie"):
+        assert new[key] == old[key]
+    assert new["stage1_boundary_tie"] is True  # the toy stage-1 scores tie at the budget
+    # every field of the published code, at the published budget
+    assert new["budgets"]["20"]["stage2"].keys() >= old["stage2"].keys()
     for name, st in old["stage2"].items():
-        got = new["budgets"]["20"]["stage2"][name]
-        assert got == {key: st[key] for key in got}
+        assert new["budgets"]["20"]["stage2"][name] == st
 
 
 def test_compute_equals_the_published_run(
@@ -576,3 +580,115 @@ def test_llm_missed_counts_the_accounts_neither_caught() -> None:
     got = oss._primary(cells)
     assert got["ato"]["llm_missed"] == 4.5
     assert got["ato"]["sentences"] == [A_ATO]
+
+
+# Round 4 review: how the scores reach the cells, what `_primary` reads, the old values
+
+
+def test_scores_are_fitted_on_all_accounts_and_reach_the_right_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ds = make_dataset(101, 0.5, N)
+    X = feature_matrix(ds.data)
+    forests = [IsolationForest(n_estimators=200, random_state=r).fit(X) for r in range(5)]
+    varying = X[:, np.ptp(X, axis=0) > 0]
+    z = (varying - varying.mean(axis=0)) / varying.std(axis=0)
+    ids = [ae.account_id for ae in ds.data]
+    want = {
+        "iforest_mean": dict(
+            zip(ids, -np.mean([f.score_samples(X) for f in forests], axis=0), strict=True)
+        ),
+        "squared_z": dict(zip(ids, (z**2).sum(axis=1), strict=True)),
+    }
+    labels = {r["account_id"]: r for r in ds.labels}
+    in_family = make_splits([ae.account for ae in ds.data], labels)[0]
+
+    seen: list[dict[str, Any]] = []
+    real = oss.outlier_cell
+
+    def spy(y: Any, s1: Any, second: dict[str, Any], *args: Any) -> Any:
+        seen.append(second)
+        return real(y, s1, second, *args)
+
+    monkeypatch.setattr(oss, "outlier_cell", spy)
+    oss.compute(101, n=N, n_boot=2)
+    families = [fam for _ in ("heldout", "in_family") for fam in FAMILIES]
+    for fam, second in zip(families, seen, strict=True):
+        cell = cell_ids(in_family, fam, labels)
+        for name, by_id in want.items():
+            assert second[name] == pytest.approx([by_id[a] for a in cell]), (fam, name)
+
+
+def _primary_cells(iforest: dict[str, Any], squared_z: dict[str, Any]) -> list[dict[str, Any]]:
+    """Held-out cells for the two primary types, with the given LLM-minus-score intervals."""
+    overlap = {"first_only": 5.0, "second_only": 1.0, "neither": 9.0}
+    pairs = {
+        f"llm:v2 - {score}": {"diff": 0.0, "overlap": overlap, **ci}
+        for score, ci in (("iforest_mean", iforest), ("squared_z", squared_z))
+    }
+    return [
+        {"family": f, "condition": "heldout", "budgets": {"50": {"pairs": pairs}}}
+        for f in ("ato", "card_testing")
+    ]
+
+
+def test_the_widened_interval_decides() -> None:
+    ci = {"ci95_plain": [0.05, 0.2], "ci95": [-0.01, 0.25]}
+    assert oss._primary(_primary_cells(ci, ci))["ato"]["result"] == "not_shown"
+
+
+def test_only_the_score_wholly_below_zero_is_named() -> None:
+    across = {"ci95_plain": [-0.1, 0.1], "ci95": [-0.1, 0.1]}
+    below = {"ci95_plain": [-0.3, -0.1], "ci95": [-0.3, -0.1]}
+    got = oss._primary(_primary_cells(across, below))["ato"]
+    assert got["result"] == "outlier_ahead"
+    assert got["sentences"] == [
+        "With 50 extra flags each, the sum of squared z-scores caught more account takeover "
+        "than the LLM."
+    ]
+
+
+def test_no_interval_means_no_result() -> None:
+    ok = {"ci95": [0.1, 0.2]}
+    with pytest.raises(ValueError, match="no valid result"):
+        oss._primary(_primary_cells(ok, {"ci95": [None, None]}))
+
+
+def _as_eval_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Make the small dev run count as the eval run, with a stand-in repo for its old file."""
+    run = f"seed101_s0.50_n{N}"
+    monkeypatch.setattr(oss, "EVAL_RUN", run)
+    monkeypatch.setattr(oss, "ROOT", root)
+    return root / "evidence" / run / "second_stage.json"
+
+
+def test_compute_adds_the_old_values_on_the_eval_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _as_eval_run(tmp_path, monkeypatch)
+    path.parent.mkdir(parents=True)
+    old = [
+        {"family": f, "condition": c, "stage1_recall": 0.25, "stage2": {}}
+        for c in ("heldout", "in_family")
+        for f in FAMILIES
+    ]
+    path.write_text(json.dumps({"cells": old}))
+    got = oss.compute(101, n=N, n_boot=2)
+    assert [c["old"] for c in got["cells"]] == [{"stage1_recall": 0.25, "added_recall": {}}] * 12
+
+
+def test_compute_does_not_skip_missing_old_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _as_eval_run(tmp_path, monkeypatch)
+    with pytest.raises(FileNotFoundError):
+        oss.compute(101, n=N, n_boot=2)
+
+
+def test_missing_old_values_are_refused_before_compute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    evidence = _fake_repo(tmp_path, monkeypatch)
+    (evidence / "second_stage.json").unlink()
+    with pytest.raises(oss.Refused, match="second_stage.json"):
+        oss.main(["--seed", "9001"])

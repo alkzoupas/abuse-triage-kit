@@ -37,6 +37,19 @@ did not exist, and no second stage or outlier score had run on seed 9001 since t
 The demo test scores every detector on the eval seeds in a temporary folder, so it did so with the fixed
 feature. Nobody opened that output.
 
+## Story 36: code for the outlier comparison (2026-12-22)
+
+Outcome: the comparison declared in the amendment of 2026-12-22 can be run once on seed 9001.
+Status: built by a Sonnet 5.6 worker, reviewed (`reviews/round-4/TRIAGE.md`), ready for the run.
+
+| Criterion | Coordinator check | Exit | Summary | Result |
+| --- | --- | --- | --- | --- |
+| Same numbers as a separate version written before the code was seen | `reviews/round-3/checks/accept36.py`, seeds 101, 102, 103 | 0 | 2,160 values compared per seed, no mismatch | PASS |
+| The tests notice planted bugs | `reviews/round-3/checks/mutants36.py` | 0 | 27 of 27 caught | PASS |
+| Lint and types | `make lint`, `make typecheck` | 0, 0 | 68 files already formatted. Success: no issues found in 38 source files | PASS |
+| Full suite, in four parts | `pytest` on all files of `tests/` | 0, 0, 0, 0 | 69, 96, 75 and 1 passed | PASS |
+| Independent code review | `reviews/round-4/anthropic-claude-opus-5-6-code.md` | n/a | FIX-THEN-SHIP, nothing blocking, four findings closed | PASS |
+
 ## Story 33 integration phase 1 accepted
 
 Outcome: combine the accepted research tip 8cfa4a2 with the accepted Story 27 BYO
